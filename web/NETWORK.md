@@ -284,6 +284,11 @@ late. Now it uses **rollback**, the way fighting games do it:
     instead of jumping it there (at a 300 ms ping one could jump 80 px).
   * A player moved by a correction slides to the right place over a few frames instead of jumping.
   * The round ends (and scores count) only once the end itself is confirmed.
+* **Long frames lag everyone.** A computer that takes too long over one frame sends its keys late
+  too, so the others guess further ahead and correct more, or hold. Work that a frame would do once
+  is better done while the round loads: in team games the loading screen works out where each
+  bomberman's head is in every frame of its main sprites (about 0.3 s, once a session), which the
+  first team round otherwise did as it went, stalling for up to half a second in its first seconds.
 * **Time sync.** Every packet carries the sender's tick. Each computer measures "their tick when
   sent minus my tick on arrival" for each other one, and they swap the figures; half the difference
   is how far ahead one is, with the latency cancelled out. A computer more than 2 ticks ahead

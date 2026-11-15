@@ -715,6 +715,13 @@
       const snd = A.newRound((f) => { this.prog = f; }, a.soundSeed);      // (network rounds: the same picks everywhere)
       snd.effects.then(() => { this.fx = true; });
       snd.then(() => { this.all = true; });
+      // team play: the heads of the sprites a bomberman is mostly drawn from, worked out here a few ms a
+      // frame rather than as the round first shows them (js/gfx.js prepareHeads: about half a second in
+      // all, once a session; mid-round those stalls held up a network game for everyone, and here the
+      // computers wait for each other anyway)
+      const nc = AB.netmatch && AB.netmatch.cfg, M0 = AB.match;
+      const teams = a.net ? !!(nc && nc.sim && nc.sim.teamPlay) : !!(AB.settings.teamPlay && !(M0 && M0.campaign));
+      this.heads = teams && a.level !== AB.CLASSIC_LEVEL ? AB.render.bombermanSets().slice() : [];   // (Classic: team colours all over)
       // then, quietly: the pictures the next screens show
       Promise.all([field, snd.effects]).then(() => {
         const M = AB.match, S = (M && M.S) || AB.settings, list = ['results', 'draw', 'winz'];
@@ -730,7 +737,8 @@
     key() { if (AB.match && AB.match.demo) SC.go('mainmenu'); },
     tick() {
       this.t++;
-      const must = this.img && this.fx;
+      if (this.heads.length && G.prepareHeads(this.heads[0], 10)) this.heads.shift();
+      const must = this.img && this.fx && !this.heads.length;
       if (must && !this.all) this.extraT++;
       const loaded = this.t > 40 && ((must && (this.all || this.extraT > AB.TPS * 6)) || this.t > AB.TPS * 90);
       if (!this.a.net) { if (loaded) this.a.then(); return; }

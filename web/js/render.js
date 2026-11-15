@@ -234,6 +234,17 @@
     }
   }
 
+  // the sprite sets a living bomberman is mostly drawn from (drawPlayer): js/screens.js has their heads
+  // worked out while a team round loads (the rarer corner bumps and idle animations wait until wanted)
+  let mainSets = null;
+  Rn.bombermanSets = function () {
+    if (mainSets) return mainSets;
+    const out = new Set();
+    for (const d of AB.DIRNAME) for (const s of ['stand ', 'walk ', 'kick ', 'punch ', 'pickup ', 'standbomb ', 'walkbomb ']) { const q = G.seq(s + d); if (q) out.add(q.ani); }
+    const spin = G.seq('spin'); if (spin) out.add(spin.ani);
+    return (mainSets = [...out]);
+  };
+
   function deathDone(p) {
     if (classic) return p.dieT > 11 * AB.TPR * 3 + 30;
     const n = G.seqLen('die green ' + p.dieAnim) || 40;
@@ -257,11 +268,14 @@
     if (p.returnShield > 0 && (t >> 2) % 2) return;
     const dn = AB.DIRNAME[p.dir];
     let color = p.color;
-    if (p.alive && p.disT > 0 && (t >> 2) % 2) color = (t * 7 + p.slot * 3) % 10;      // diseased players flash
+    const sick = p.alive && p.disT > 0 && (t >> 2) % 2;
+    if (sick) color = (t * 7 + p.slot * 3) % 10;      // diseased players flash
     // team colours after a while (TEAM0.PCX white, TEAM1.PCX red), all but the head, which still shows
     // who it is (js/gfx.js); all over in a death, and on the classic sprites, which only have their
-    // heads coloured
-    if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) { const team = p.team ? 2 : 0; color = p.alive && !classic ? [color, team] : team; }
+    // heads coloured. A diseased head flashes black (white on a black player) rather than through every
+    // colour: each head colour is more sprites to recolour, and doing that mid-round holds up a network
+    // game for everyone.
+    if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) { const team = p.team ? 2 : 0; color = p.alive && !classic ? [sick ? (p.color === 1 ? 0 : 1) : p.color, team] : team; }
     if (classic) { if (p.alive && p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return; drawClassicPlayer(ctx, g, p, t, color, dn); return; }
     if (!p.alive) {
       const name = 'die green ' + p.dieAnim;

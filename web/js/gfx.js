@@ -36,8 +36,8 @@
 
   // Green -> player colour remap. The sprites are authored with a pure green suit; the original
   // remaps it per player (0.RMP..9.RMP, RGB from VALUELST 200-247). We keep the grey/white part of
-  // each pixel and scale only the green chroma by the target colour. head (team play): the pixels
-  // head.at(pixel index) picks out take head.rgb instead.
+  // each pixel and scale only the green chroma by the target colour. head (team play): {rgb, mask}, the
+  // pixels whose mask value (one per pixel of img) is 1 take head.rgb instead.
   function remapCanvas(img, rgb, head) {
     const c = document.createElement('canvas');
     c.width = img.width; c.height = img.height;
@@ -45,13 +45,16 @@
     x.drawImage(img, 0, 0);
     const d = x.getImageData(0, 0, c.width, c.height);
     const p = d.data;
-    const body = rgb.map(v => v / 100), top = head && head.rgb.map(v => v / 100);
+    // (plain numbers, not arrays, in this loop: it runs for every pixel of every sprite set recoloured)
+    const kr = rgb[0] / 100, kg = rgb[1] / 100, kb = rgb[2] / 100, hm = head ? head.mask : null;
+    const hr = head ? head.rgb[0] / 100 : 0, hg = head ? head.rgb[1] / 100 : 0, hb = head ? head.rgb[2] / 100 : 0;
     for (let i = 0; i < p.length; i += 4) {
       if (!p[i + 3]) continue;
       const r = p[i], g = p[i + 1], b = p[i + 2];
       if (g > r && g > b) {
-        const m = r > b ? r : b, k = g - m, t = top && head.at(i >> 2) ? top : body;
-        p[i] = Math.min(255, m + k * t[0]); p[i + 1] = Math.min(255, m + k * t[1]); p[i + 2] = Math.min(255, m + k * t[2]);
+        const m = r > b ? r : b, k = g - m;
+        if (hm !== null && hm[i >> 2] === 1) { p[i] = Math.min(255, m + k * hr); p[i + 1] = Math.min(255, m + k * hg); p[i + 2] = Math.min(255, m + k * hb); }
+        else { p[i] = Math.min(255, m + k * kr); p[i + 1] = Math.min(255, m + k * kg); p[i + 2] = Math.min(255, m + k * kb); }
       }
     }
     x.putImageData(d, 0, 0);
@@ -185,8 +188,13 @@
     let canvas;
     try {
       // a pair: each pixel goes by the original pixel it was drawn from
-      const m = pair && headsOf(ani, f, tag === 'hd'), W = a.img.width, cw = c.width;
-      const head = pair && { rgb: AB.PLAYER_RGB[pair[0]], at: (j) => { const X = j % cw, Y = (j - X) / cw; return m[(fr[1] + ((Y / s) | 0)) * W + fr[0] + ((X / s) | 0)] === 1; } };
+      let head = null;
+      if (pair) {
+        const m = headsOf(ani, f, tag === 'hd'), W = a.img.width, cw = c.width, ch = c.height, mask = new Uint8Array(cw * ch), col = new Int32Array(cw);
+        for (let X = 0; X < cw; X++) col[X] = fr[0] + ((X / s) | 0);
+        for (let Y = 0; Y < ch; Y++) { const row = (fr[1] + ((Y / s) | 0)) * W; for (let X = 0; X < cw; X++) if (m[row + col[X]] === 1) mask[Y * cw + X] = 1; }
+        head = { rgb: AB.PLAYER_RGB[pair[0]], mask };
+      }
       canvas = remapCanvas(c, rgb, head);
     }
     catch (e) { hdUnreadable.add(img); console.warn('HD ' + ani + ': can\'t recolour (' + e.name + '), using the original sprites'); return false; }
@@ -280,7 +288,7 @@
     }
     const pair = pairOf(color);
     if (pair) {
-      if (!a.canvases[pair]) { const m = headsOf(ani); a.canvases[pair] = remapCanvas(base, AB.PLAYER_RGB[pair[1]], { rgb: AB.PLAYER_RGB[pair[0]], at: (j) => m[j] === 1 }); }
+      if (!a.canvases[pair]) a.canvases[pair] = remapCanvas(base, AB.PLAYER_RGB[pair[1]], { rgb: AB.PLAYER_RGB[pair[0]], mask: headsOf(ani) });
       return a.canvases[pair];
     }
     if (color < 0 || !AB.PLAYER_RGB[color]) return base;
@@ -292,6 +300,15 @@
   // frame f of ani recoloured on its own: from the HD atlas, or in team colours from the original
   // (null: draw it from source())
   const celOf = (a, ani, f, color, hd) => hd ? hdFrame(ani, f, color, hd) : pairOf(color) ? celFrame(ani, f, color, baseOf(a), 1, enhanced ? 'enhanced' : 'plain') : null;
+  // with team colours: the heads of a sprite set's frames worked out ahead (js/screens.js does it while
+  // a round loads), for up to ms milliseconds at a time. True once they all are.
+  gfx.prepareHeads = function (ani, ms) {
+    const a = atlases[ani];
+    if (!a || !a.meta.recolor) return true;
+    const until = performance.now() + ms, n = a.meta.frames.length;
+    for (let f = 0; f < n; f++) { headsOf(ani, f); if (f < n - 1 && performance.now() > until) return false; }
+    return true;
+  };
   // (with team colours, the heads of every frame: worked out now rather than mid-round)
   gfx.prewarm = function (anis, color) {
     for (const n of anis) {
