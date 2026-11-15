@@ -66,12 +66,23 @@
   // isn't given): per atlas pixel, 1 head, 2 the rest.
   const pairOf = (color) => Array.isArray(color) && AB.PLAYER_RGB[color[0]] && AB.PLAYER_RGB[color[1]] ? color : null;
   const heads = {};
-  function headsOf(ani, f) {
+  function headsOf(ani, f, hd = false) {
     const a = atlases[ani], W = a.img.width, frames = a.meta.frames;
-    const h = heads[ani] || (heads[ani] = { m: new Uint8Array(W * a.img.height), done: new Uint8Array(frames.length), c: null });
+    const key = hd && a.meta.hdHeadMasks ? ani + ':hd' : ani;
+    const h = heads[key] || (heads[key] = { m: new Uint8Array(W * a.img.height), done: new Uint8Array(frames.length), c: null });
     for (let k = f === undefined ? 0 : f; k < (f === undefined ? frames.length : f + 1); k++) {
       if (h.done[k]) continue;
       const [fx, fy, w, ht] = frames[k];
+      // Authored masks for seated cart poses keep raised gloves out of the player's helmet tint.
+      const authored = hd && a.meta.hdHeadMasks || a.meta.headMasks;
+      if (authored && authored[k]) {
+        const bits = atob(authored[k]);
+        for (let y = 0; y < ht; y++) for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          h.m[(fy + y) * W + fx + x] = (bits.charCodeAt(i >> 3) >> (i & 7)) & 1 ? 1 : 2;
+        }
+        h.done[k] = 1; continue;
+      }
       if (!h.c) h.c = document.createElement('canvas');
       h.c.width = w; h.c.height = ht;
       const x = h.c.getContext('2d'); x.drawImage(a.img, fx, fy, w, ht, 0, 0, w, ht);
@@ -174,7 +185,7 @@
     let canvas;
     try {
       // a pair: each pixel goes by the original pixel it was drawn from
-      const m = pair && headsOf(ani, f), W = a.img.width, cw = c.width;
+      const m = pair && headsOf(ani, f, tag === 'hd'), W = a.img.width, cw = c.width;
       const head = pair && { rgb: AB.PLAYER_RGB[pair[0]], at: (j) => { const X = j % cw, Y = (j - X) / cw; return m[(fr[1] + ((Y / s) | 0)) * W + fr[0] + ((X / s) | 0)] === 1; } };
       canvas = remapCanvas(c, rgb, head);
     }

@@ -19,6 +19,8 @@
         clearTimeout(timeout);
         const m = window.AB_HD_MANIFEST;
         if (!m || m.version !== 1 || !m.images || !m.atlases || m.scale !== 3) { reject(new Error('HD pack is incompatible')); return; }
+        Object.assign(m.atlases, window.AB_EXTRA_HD || {});
+        m.original = Object.assign(m.original || {}, window.AB_EXTRA_ORIGINAL || {});
         manifest = m; resolve(m);
       };
       script.onerror = () => { clearTimeout(timeout); reject(new Error('HD pack could not be downloaded')); };

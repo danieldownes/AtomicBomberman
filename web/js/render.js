@@ -5,6 +5,12 @@
   const { COLS, ROWS, CW, CH, OX, OY } = AB;
   const idx = (x, y) => y * COLS + x;
   const Rn = AB.render = {};
+  const cartLayout = g => !!(g.badBomberEnabled && g.badBomberEnabled());
+  Rn.worldPoint = (g, x, y) => cartLayout(g) ? [320 + (x - 320) * 0.84, 270 + (y - 270) * 0.84] : [x, y];
+  // One continuous outer rail; adjacent edges share the exact same corner position.
+  Rn.cartPoint = (edge, offset) => edge % 2
+    ? [edge === 1 ? 602 : 38, 92 + offset * 385 / ((ROWS - 1) * CH)]
+    : [38 + offset * 564 / ((COLS - 1) * CW), edge === 0 ? 92 : 477];
 
   // anchors: tiles/items/bombs use the cell's bottom-centre with the frame hotspot (no sequence
   // offsets), flames and bombermen use the cell centre + the per-state offsets stored in the .ANI.
@@ -74,6 +80,11 @@
     classic = lvl === AB.CLASSIC_LEVEL;
     // Classic is 8-bit art, HD or not (it has no HD pictures): its pixels stay sharp
     const smooth = ctx.imageSmoothingEnabled;
+    ctx.save();
+    if (cartLayout(g)) {
+      ctx.fillStyle = '#11151d'; ctx.fillRect(0, 0, AB.W, AB.H);
+      ctx.translate(320, 270); ctx.scale(0.84, 0.84); ctx.translate(-320, -270);
+    }
     if (classic) ctx.imageSmoothingEnabled = false;
     AB.tilesets.drawField(ctx, lvl);
     // the status bar's own panel, under the sprites: flush with the top and sides, half see-through
@@ -154,7 +165,16 @@
       const h = b.motion === 2 && b.fly ? b.fly.h : 0;
       sprites.push({ y: b.y + (h ? 40 : -1), fn: () => {
         if (h) G.draw(ctx, 'shadow', 0, b.x, b.y + 16, -1, false);
-        drawBomb(ctx, seq, b.anim, b.x, b.y + 17 - h, b.color);
+        let x = b.x, y = b.y + 17 - h;
+        if (b.cartLaunch && b.motion === 2 && g.tick - b.dropTick < 18 && cartLayout(g)) {
+          // The physical rail is outside the inset world. Blend the launch from the cart's
+          // hands into the original airborne path, without changing collision or timing.
+          const [sx, sy] = Rn.cartPoint(b.cartLaunch.edge, b.cartLaunch.offset);
+          const [wx, wy] = Rn.worldPoint(g, AB.cellCenterX(b.cx), AB.cellCenterY(b.cy) + 17);
+          const weight = 1 - (g.tick - b.dropTick) / 18;
+          x += (sx - wx) * weight / 0.84; y += (sy - 22 - wy) * weight / 0.84;
+        }
+        drawBomb(ctx, seq, b.anim, x, y, b.color);
       } });
     }
     // campaign ghosts and rovers (ALIENS1.ANI)
@@ -172,7 +192,7 @@
     }
     // players
     for (const p of g.players) {
-      if (!p.alive && (!p.dieAnim || deathDone(p))) continue;
+      if (!p.alive && (p.cart && p.cart.active || !p.dieAnim || deathDone(p))) continue;
       sprites.push({ y: p.y + (p.tramp ? 30 : 0), fn: () => drawPlayer(ctx, g, p, t) });
     }
     sprites.sort((a, b) => a.y - b.y);
@@ -189,10 +209,30 @@
     }
     // a block that landed on a block: chips of rock fly up and out, tumbling, and fall back
     for (const L of landed) drawChips(ctx, L);
+    ctx.restore();
     ctx.imageSmoothingEnabled = smooth;
+    if (cartLayout(g)) drawCarts(ctx, g, t);
+    if (cartLayout(g)) { ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, AB.W, BAR_H); }
     drawHud(ctx, g, t);
     if (g.hurryShown > 0 && Math.floor(g.hurryShown / 8) % 2 === 0) G.draw(ctx, 'hurry', 0, 320, 260, -1, false);
   };
+
+  function drawCarts(ctx, g, t) {
+    for (const p of g.players) {
+      const c = p.cart;
+      if (p.alive || p.isAI || !c || !c.active) continue;
+      const dir = (c.edge + 2) % 4;
+      const [x, y] = Rn.cartPoint(c.edge, c.offset);
+      const age = g.tick - c.throwAt, frame = age < 6 ? 1 : age < 12 ? 2 : age < 18 ? 3 : 0;
+      let color = p.color;
+      if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) color = classic ? (p.team ? 2 : 0) : [p.color, p.team ? 2 : 0];
+      ctx.save(); ctx.imageSmoothingEnabled = !classic && !!(AB.hd && AB.hd.active());
+      ctx.translate(Math.round(x), Math.round(y + Math.sin((t + p.slot * 9) / 12)));
+      ctx.scale(0.62, 0.62);
+      G.frame(ctx, classic ? 'badbomber8' : 'badbomber', dir * 4 + frame, 0, 0, color);
+      ctx.restore();
+    }
+  }
 
   function deathDone(p) {
     if (classic) return p.dieT > 11 * AB.TPR * 3 + 30;
@@ -214,6 +254,7 @@
   }
 
   function drawPlayer(ctx, g, p, t) {
+    if (p.returnShield > 0 && (t >> 2) % 2) return;
     const dn = AB.DIRNAME[p.dir];
     let color = p.color;
     if (p.alive && p.disT > 0 && (t >> 2) % 2) color = (t * 7 + p.slot * 3) % 10;      // diseased players flash
@@ -329,7 +370,7 @@
       const name = fitName(e.name, Math.max(12, room));
       const ny = L.stacked ? cy - LINE * ts / 2 : cy, sy = L.stacked ? cy + LINE * ts / 2 : cy;
       const sx = L.stacked ? tx : tx + (tw(name) + 6) * ts;
-      ctx.globalAlpha = p.alive ? 1 : 0.5;
+      ctx.globalAlpha = p.alive || p.cart && p.cart.active ? 1 : 0.5;
       drawHead(ctx, p, x0 + iconW / 2, cy, iconH);
       const say = (str, x, y, c, outline) => {
         ctx.save(); ctx.translate(x, y - 7 * ts); ctx.scale(ts, ts);
@@ -342,7 +383,7 @@
       say(name, tx, ny, col, outlined);
       say(e.stats, sx, sy, '#d0d0d0');
       ctx.globalAlpha = 1;
-      if (!p.alive) {
+      if (!p.alive && !(p.cart && p.cart.active)) {
         // crossed out: an X over the head, a line through the name
         ctx.save(); ctx.lineCap = 'round';
         const ix = x0 + iconW / 2, d = iconH * 0.42, line = (x1, y1, x2, y2, w) => {

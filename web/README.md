@@ -73,6 +73,33 @@ moving, stopping at the end of a list (a single press goes round from the last i
 first). The long lists (Options, Schemes, Sounds & Voices, Gameplay Music, the manual) also take
 PgUp/PgDn and Home/End, glide as they scroll, and show a scrollbar when they don't fit.
 
+## Bad Bomber
+
+Local Play > Arena & Match > **Bad Bomber** and the network host's **Match settings**
+offer **Off**, **On** and **Super**. Off is the default. The setting applies to human
+players in battle games, including teams; computer players and campaigns do not use it.
+
+With On, a defeated human returns after one second in a hover cart outside the arena.
+Use Left/Right along the top and bottom, and Up/Down along the sides, turning at the
+corners. The cart keeps facing inward while moving sideways. Press Bomb to throw a
+normal range-two bomb; another can be thrown once that cart bomb has exploded or left
+the arena. Holding Bomb does not repeat throws. The arena is drawn slightly smaller to
+leave room for the carts; its simulation and cell sizes stay the same.
+
+Super also lets a cart-bomb kill of an enemy return its owner at the victim's position,
+or the nearest free cell, with one bomb, minimum flame range and two seconds of flame
+immunity. Closing walls can still crush them. Old arena bombs and another bomb set off
+in a chain reaction do not earn a return. Friendly kills do not earn one either.
+
+Carts do not count as survivors. They leave when closing walls begin or the round is
+decided. With walls disabled they can play until the round ends. A human still playing
+in a cart prevents the early "only computers remain" fast-finish rule. Forfeiting or
+disconnecting withdraws the cart; a disconnected player converted to AI cannot gain
+another. In network play F10 twice also withdraws a player who is already in a cart.
+
+Original, HD and the 8-bit Classic arena each have their own aligned hover sprites,
+using the same player and team recolouring as the existing characters.
+
 ## Campaign Mode
 
 The original has a hidden single-player campaign: pressing C five times on its Player Setup screen
@@ -116,8 +143,8 @@ There is nothing to install or host.
   every computer.
 * On the results screen only the host goes on. Pressing bomb there tells everyone you're waiting;
   after a few presses you can pick one of 15 sounds to send them.
-* F10 twice gives up the round for the players on your computer. Once only computer players are
-  left, HURRY sounds, and 3 seconds later the walls close in four times as fast and fill the arena.
+* F10 twice gives up the round for the players on your computer. Once no human survivors or
+  Bad Bomber carts remain, HURRY sounds, and 3 seconds later the walls close in four times as fast and fill the arena.
   An AI that wins by knocking out the last other player just wins.
 * Keep the game in the front tab while playing: browsers slow down background tabs.
 
@@ -332,7 +359,7 @@ These are under main menu > Options, next to the original settings.
   two rows and sized to fill the bar, whether there are 2 players or 10. A player who is out is
   crossed out.
 * **Only computer players left** (local and network games, not campaigns): once every human player
-  is out and at least two computer players remain (in team play, on both teams), HURRY sounds, and 3 seconds later the walls
+  is out, no human Bad Bomber carts remain and at least two computer players remain (in team play, on both teams), HURRY sounds, and 3 seconds later the walls
   close in four times as fast and fill the arena (at once, if they are already closing in). An AI that wins by knocking out the last human
   just wins.
   * The lettering copies the style of the original's HURRY!! picture. The CD has no letters in that

@@ -22,6 +22,8 @@ Besides the original game, the port adds:
 * **Idle animations** that were cut from the original.
 * **An extra 8-bit "Classic" arena.**
 * **An extra "Bedrock" arena** with new terrain graphics: bedrock walls, grass and breakable dirt.
+* **Bad Bomber:** human players can throw bombs from hovering carts after defeat, with an optional
+  Super setting that lets a cart-bomb kill earn re-entry. Available in local and network battles.
 * **A Dangerous computer player** that sees the board as it will burn, never lays a bomb it can't get
   away from, corners people (with a second bomb on the run), and kicks bombs at them, timed so they
   get no warning.

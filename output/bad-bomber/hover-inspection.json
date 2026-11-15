@@ -1,0 +1,26 @@
+[
+  {
+    "file": "bad-bomber-hover-original-v1.png",
+    "width": 1247,
+    "height": 1261,
+    "sampleTintablePixels": 2874,
+    "playerColours": 10,
+    "status": "draft; frame registration and edge cleanup pending"
+  },
+  {
+    "file": "bad-bomber-hover-hd-v1.png",
+    "width": 1247,
+    "height": 1261,
+    "sampleTintablePixels": 2282,
+    "playerColours": 10,
+    "status": "draft; frame registration and edge cleanup pending"
+  },
+  {
+    "file": "bad-bomber-hover-8bit-v1.png",
+    "width": 1254,
+    "height": 1254,
+    "sampleTintablePixels": 1369,
+    "playerColours": 10,
+    "status": "draft; frame registration and edge cleanup pending"
+  }
+]

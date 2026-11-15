@@ -284,6 +284,7 @@
       applyDrop: (game, slots) => {
         for (const i of slots) {
           const p = game.players[i]; if (!p) continue;
+          game.withdrawCart(p);    // disconnected players cannot keep or gain human-only carts
           if (cfg.sim.lostNetToAI) { p.isAI = true; p.ai = { plan: null, t: 0 }; p.aiLevel = cfg.aiLevel || 'hard'; }
           else if (p.alive) game.killPlayer(p, -1, true);
           const mp = AB.match && AB.match.players[i]; if (mp) { mp.ai = true; mp.control = 'ai'; }
@@ -628,6 +629,7 @@
     const snd = set.sound ? `     Sounds: ${(A.PRESET_LABEL[set.sound.preset] || set.sound.preset).replace(/ \(.*\)/, '')}, variety ${(A.VARIETY_LABEL[set.sound.variety] || set.sound.variety).replace(/ \(.*\)/, '').toLowerCase()}` : '';
     const L = [`Scheme: ${set.scheme}     Arenas: ${set.arenas}` + (set.gold !== undefined ? `     Gold Bomberman: ${yn(set.gold)}` : ''),
                `Match: ${set.wins} ${set.byKills ? 'kills' : 'wins'} to win     Play time: ${U.fmtTime(set.time)}${snd}`];
+    L[0] = `Bad Bomber: ${['Off', 'On', 'Super'][set.badBomber || 0]}     ` + L[0];
     if (set.conveyor !== undefined) {
       L.push(`Random start: ${yn(set.randomStart)}   Conveyors: ${convName(set.conveyor)}   Stomped bombs detonate: ${yn(set.stomped)}`);
       L.push(`Hurry walls: ${AB.msg(315 + set.enclosement, String(set.enclosement))}   Diseases destroyable: ${yn(set.diseases)}   Leavers become AIs: ${yn(set.lostToAI)}`);
@@ -989,6 +991,7 @@
         { label: lbl(261, 'Diseases Can Be Destroyed'), value: yn(S.diseasesDestroyable), change: tog('diseasesDestroyable') },
         { label: lbl(262, 'Lost net players revert to AIs'), value: yn(S.lostNetToAI), change: tog('lostNetToAI') },
         { label: lbl(256, 'Gold Bomberman'), value: yn(S.goldBomberman), change: tog('goldBomberman') },
+        { label: 'Bad Bomber (humans)', value: ['Off', 'On', 'Super'][S.badBomber || 0], change: d => { S.badBomber = ((S.badBomber || 0) + d + 3) % 3; } },
         // sounds: the host's choice for everyone, and every computer picks the same takes
         { label: 'Sounds (everyone)', value: A.PRESET_LABEL[NP.soundProfile().preset], change: (d) => { const P = A.PRESETS; S.netVoices = P[(P.indexOf(NP.soundProfile().preset) + d + P.length) % P.length]; } },
         { label: 'Sound variety (everyone)', value: A.VARIETY_LABEL[NP.soundProfile().variety], change: (d) => { const P = A.VARIETY; S.netVariety = P[(P.indexOf(NP.soundProfile().variety) + d + P.length) % P.length]; } },

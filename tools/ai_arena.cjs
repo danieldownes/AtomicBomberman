@@ -19,7 +19,7 @@ const vm = require('node:vm');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 
 const WEB = path.resolve(__dirname, '..', 'web');
-const GAME_FILES = ['data/gamedata.js', 'js/core.js', 'js/game.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js'];
+const GAME_FILES = ['data/gamedata.js', 'js/core.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js'];
 const ALIASES = {};                        // other names for the AIs, if any
 const NO_LIMIT = 10 * 60 * 60;             // --time 0 (no time limit): a round stops after 10 minutes
 const BUCKETS = 96;                        // thinking-time histogram: bucket b counts calls up to 0.25 * 2^(b/4) us

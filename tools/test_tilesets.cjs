@@ -54,8 +54,8 @@ async function environment(saved = {}) {
     localStorage: { getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, v) },
   };
   vm.createContext(c);
-  for (const file of ['data/gamedata.js', 'data/fonts.js', 'data/sprites.js', 'data/classic.js',
-    'js/core.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/game.js', 'js/ai.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
+  for (const file of ['data/gamedata.js', 'data/fonts.js', 'data/sprites.js', 'data/classic.js', 'data/badbomber.js',
+    'js/core.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
   const A = c.window.AB;
   A.audio = { setVolumes() {}, play() {}, PRESET_LABEL: { extended: 'Extended' }, preset: () => 'extended', isCustom: () => false };
   A.input = { layouts: [], takePresses: () => [] };

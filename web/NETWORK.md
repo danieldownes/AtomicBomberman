@@ -278,6 +278,10 @@ late. Now it uses **rollback**, the way fighting games do it:
     threw it), not from `game.rng`. A computer rolls `game.rng` for its guesses as well (computer
     players think about where everyone is), so with it a correction used to move the powerups
     elsewhere: they showed for a few frames, then vanished from there.
+  * Bad Bomber carts (js/badbomber.js): a cart taking over ends the death animation, and the
+    powerups come out then. A Super return waits until it's confirmed, like the death that earned
+    it: until then the player is still drawn in the cart. A correction slides a cart along the rail
+    instead of jumping it there (at a 300 ms ping one could jump 80 px).
   * A player moved by a correction slides to the right place over a few frames instead of jumping.
   * The round ends (and scores count) only once the end itself is confirmed.
 * **Time sync.** Every packet carries the sender's tick. Each computer measures "their tick when

@@ -1,0 +1,13 @@
+Use case: stylized-concept.
+Asset type: Bad Bomber / Revenge Cart game sprite concept sheet for this Atomic Bomberman browser project, CLASSIC 8-bit arena variant.
+Input image 1 is a STYLE AND CHARACTER reference only: an existing wide atlas of small NES-like pixel bomber sprites, powerups and death frames. Use ONLY its little green-helmeted bomber character identity as reference, not its atlas layout, icons or deaths. Do not edit the reference.
+Primary request: Create one transparent-background 4 by 4 sprite sheet showing the same bomber riding a compact neutral grey revenge bomber cart, facing four directions and throwing a bomb inward. A cheeky defeated player returning on the sidelines, not a villain redesign.
+Style: authentic very low resolution 8-bit pixel art; chunky hard square pixel clusters, restrained flat palette, black/dark outlines, no antialiasing, no smooth rendering, no gradients. Match the reference's green round helmet, cyan faceplate, two narrow black eye slits, purple gloves, dark torso, red feet. Keep those specific proportions and the tiny readable silhouette.
+Cart design: small open-topped oval bumper cart with grey rim, dark undercarriage and two tiny black side wheels; the bomber is seated waist deep, head and both arms visible. Compact and simple, no guns, fins, text or decorative scenery. Cart must remain neutral grey rather than green so future character recolouring does not tint it.
+Sheet layout: exactly 16 separate sprites in a square 4-column x 4-row grid of equal cells, transparent gutters, consistently centered cart anchor and constant character scale. Each sprite designed on an implied 48x64 logical pixel canvas then enlarged by nearest neighbour for viewing. No drawn grid or cell outlines.
+ROW 1 all face NORTH (away from viewer, back of helmet visible).
+ROW 2 all face EAST (right profile, eye visible at right).
+ROW 3 all face SOUTH (toward viewer, both eyes visible).
+ROW 4 all face WEST (left profile).
+In EACH row the four columns are: 1 idle seated with hands on rim and NO bomb; 2 windup holding ONE small black round bomb above/behind helmet in both hands, short yellow-orange fuse; 3 release follow-through with arms extended in facing direction and NO bomb, the projectile will be rendered separately; 4 recovery seated hands lowering back to rim with NO bomb. Bomb only appears in column 2. Direction of cart and actor must stay identical across all four frames in its row.
+Constraints: genuine transparent alpha background, no checkerboard painted into image, no scene, no floor or ground shadows, no captions, no text, no logos, no watermark; all 16 sprites fully visible with space around raised hands. This is an unintegrated animation draft and must be easy to cut into cells.

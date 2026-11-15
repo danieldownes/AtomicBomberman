@@ -142,6 +142,7 @@ window.AB = window.AB || {};
       stompedDetonate: !!AB.val(46, 1),
       winByKills: false,
       goldBomberman: false,
+      badBomber: 0,                        // 0 off, 1 human revenge carts, 2 Super (return on a cart kill)
       enclosement: AB.val(27, 1),           // 0 none .. 3 all the way
       scheme: 'basic',
       arenas: {},                           // arena index -> ticked; each round picks one of the ticked arenas

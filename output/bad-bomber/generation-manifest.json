@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-13",
+  "generationTool": "built-in image_gen.imagegen",
+  "status": "Raw source concepts retained as design history; registered runtime assets are complete.",
+  "runtimeFilesChanged": true,
+  "generationDirectory": "C:/Users/danie/.codex/generated_images/01a1d492-370b-7471-a280-121f7c5856a6",
+  "selectedAssets": [
+    {
+      "output": "bad-bomber-hover-original-v1.png",
+      "prompt": "hover-original-prompt.txt",
+      "source": "exec-373013eb-2331-463b-851d-44f765f549d2.png",
+      "references": [
+        "references/retro-stand.png",
+        "bad-bomber-hover-hd-v1.png"
+      ]
+    },
+    {
+      "output": "bad-bomber-hover-hd-v1.png",
+      "prompt": "hover-hd-prompt.txt",
+      "source": "exec-b0d1f23e-ccd8-4d5d-9ea6-590bbe66af66.png",
+      "references": [
+        "bad-bomber-hd-v3.png"
+      ]
+    },
+    {
+      "output": "bad-bomber-hover-8bit-v1.png",
+      "prompt": "hover-8bit-prompt.txt",
+      "source": "exec-d661b148-2390-4a4f-baeb-0a731e85cd58.png",
+      "references": [
+        "bad-bomber-classic-v1.png"
+      ]
+    }
+  ],
+  "poseLayout": {
+    "rows": [
+      "north",
+      "east",
+      "south",
+      "west"
+    ],
+    "columns": [
+      "idle",
+      "windup",
+      "release",
+      "recovery"
+    ],
+    "note": "Semantic layout only; generated bounds need individual segmentation and registration."
+  },
+  "recolouring": {
+    "implementation": "web/js/gfx.js remapCanvas",
+    "palette": "player-colours.json",
+    "preview": "hover-player-colours.png",
+    "coverage": "South idle sample of each style, all 10 colours; team masks and remaining frames pending."
+  },
+  "implementation": "IMPLEMENTATION-STATUS.md",
+  "registeredAssets": [
+    "../../web/img/badbomber.png",
+    "../../web/img/badbomber8.png",
+    "../../web/hd/atlases/badbomber.png"
+  ]
+}

@@ -621,7 +621,7 @@
   }
   SC.register('options', {
     help: 'options',
-    enter() { this.sel = 4; },
+    enter() { this.sel = 5; },
     items() {
       const S = AB.settings;
       return [
@@ -631,6 +631,8 @@
           change: (d) => { S.winsNeeded = AB.clamp(S.winsNeeded + d, 1, S.winByKills ? 50 : 9); } },
         { label: 'Play Time', value: fmtTime(S.playTime),
           change: (d) => { const t = AB.PLAY_TIMES; S.playTime = t[(t.indexOf(S.playTime) + d + t.length) % t.length]; } },
+        { label: 'Bad Bomber', value: ['Off', 'On', 'Super'][S.badBomber || 0],
+          change: (d) => { S.badBomber = ((S.badBomber || 0) + d + 3) % 3; } },
         { label: 'START THE MATCH!', value: '', action: () => startMatch() },
       ];
     },
@@ -641,7 +643,7 @@
       else if (k.code === 'ArrowLeft' && items[this.sel].change) { items[this.sel].change(-1); A.play(20); AB.saveSettings(); }
       else if (k.code === 'ArrowRight' && items[this.sel].change) { items[this.sel].change(1); A.play(21); AB.saveSettings(); }
       else if (isBack(k)) SC.go('players');
-      else if (isOK(k)) { AB.saveSettings(); A.play(10); if (items[this.sel].action) items[this.sel].action(); else startMatch(); }
+      else if (isOK(k)) { const it = items[this.sel]; A.play(10); if (it.action) it.action(); else if (it.change) it.change(1); AB.saveSettings(); }
     },
     render(ctx) {
       glueDim(ctx, 6);
@@ -660,7 +662,7 @@
       const lvl = cyclePreview(this.pv = this.pv || {}, ctx, list, 1500, pv[0], pv[1], pv[2], pv[3]);
       if (lvl !== null) G.text(ctx, AB.levelName(lvl), pv[0] + pv[2] * AB.CW / 2, pv[1] + pv[3] * AB.CH + 8, WHITE, 'font1', 1);
       const n = AB.setup.filter(st => st.control !== 'off').length;
-      G.text(ctx, `${n} players     Left/Right: change     Enter: start     Esc: back`, 320, 418, GREY, 'font0', 1);
+      G.text(ctx, `${n} players     Left/Right: change     Enter: select     Esc: back`, 320, 418, GREY, 'font0', 1);
       f1Hint(ctx);
     },
   });
@@ -748,6 +750,15 @@
     },
   });
 
+  // a Bad Bomber cart's place along its rail, clockwise from the top-left corner in game pixels (edges
+  // 0..3: top, right, bottom, left, as js/badbomber.js keeps them), and back
+  const CART_MX = (AB.COLS - 1) * AB.CW, CART_MY = (AB.ROWS - 1) * AB.CH, CART_PER = 2 * (CART_MX + CART_MY);
+  const cartRail = (c) => c.edge === 0 ? c.offset : c.edge === 1 ? CART_MX + c.offset : c.edge === 2 ? 2 * CART_MX + CART_MY - c.offset : CART_PER - c.offset;
+  const cartUnrail = (r) => {
+    r = ((r % CART_PER) + CART_PER) % CART_PER;
+    return r < CART_MX ? [0, r] : r < CART_MX + CART_MY ? [1, r - CART_MX] : r < 2 * CART_MX + CART_MY ? [2, 2 * CART_MX + CART_MY - r] : [3, CART_PER - r];
+  };
+
   SC.register('game', {
     // (not in a network round: the help page would hold this computer's game, and everyone else's with it)
     get help() { return this.net ? null : 'manual'; },
@@ -774,7 +785,7 @@
       AB.curGame = this.g;
       this.devices = M.players.map(p => p.control.startsWith('key') ? { type: 'key', n: +p.control.slice(3) } : p.control.startsWith('joy') ? { type: 'joy', n: +p.control.slice(3) } : null);
       this.t = 0; this.overT = 0; this.paused = false; this.quitAsk = false; this.stallT = 0; this.desync = false; this.forfeitAsk = 0;
-      this.held = []; this.deathShown = {}; this.netStats = null;
+      this.held = []; this.deathShown = {}; this.netStats = null; this.cartSmooth = {}; this.cartTick = undefined;
       this.session = net ? AB.netmatch.makeSession(this.g, this.devices, net) : null;
       // the round's music starts when the countdown ends (straight away without one)
       this.track = AB.gameTrack(S, level); this.musicOn = false; this.lastCount = undefined; this.goTick = undefined;
@@ -784,6 +795,10 @@
       for (const p of M.players) {
         G.prewarm(['walk', 'stand', 'bombs', 'mflame', 'kick'], p.color);
         if (S.teamPlay) G.prewarm(['walk', 'stand', 'kick'], [p.color, p.team ? 2 : 0]);
+        if (S.badBomber && !p.ai) {
+          G.prewarm(['badbomber', 'badbomber8'], p.color);
+          if (S.teamPlay) G.prewarm(['badbomber'], [p.color, p.team ? 2 : 0]);
+        }
       }
       // decode the timing-critical effects up front; voice clips decode on first use
       A.predecode(100, 299); A.predecode(300, 363); A.predecode(1300, 1330); A.predecode(2700, 2799);
@@ -807,7 +822,7 @@
         if (k.code === 'F9') this.showNet = !this.showNet;
         if (k.code === 'F10') {
           if (this.forfeitAsk > 0) { this.forfeitAsk = 0; AB.netmatch.forfeitAll(); }
-          else if (this.g.players.some((p, i) => p.alive && this.session && this.session.localSlots.includes(i))) this.forfeitAsk = 2 * AB.TPS;
+          else if (this.g.players.some((p, i) => (p.alive || p.cart) && this.session && this.session.localSlots.includes(i))) this.forfeitAsk = 2 * AB.TPS;
         }
         return;
       }
@@ -882,7 +897,8 @@
         if (!p.alive) continue;
         const name = AB.render.playerName(g, p);
         const w = Math.min(G.textWidth(name, 'font0'), 140) + 10;
-        const x = AB.clamp(Math.round(p.x), w / 2 + 2, 638 - w / 2), y = Math.min(AB.H - 14, Math.round(p.y) + 20);
+        const [px, py] = AB.render.worldPoint(this.g, p.x, p.y);
+        const x = AB.clamp(Math.round(px), w / 2 + 2, 638 - w / 2), y = Math.min(AB.H - 14, Math.round(py) + 20);
         ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(x - w / 2, y - 2, w, 14);
         G.text(ctx, fitTo(name, 140), x, y, WHITE, 'font0', 1);
       }
@@ -908,7 +924,8 @@
         if (!q.alive || q.isAI) continue;
         // the bomberman stands with his feet 17 px below p.y and is about 60 px tall
         const rx = 34, ry = 50;
-        lx.save(); lx.translate(q.x, q.y - 12); lx.scale(1, ry / rx);
+        const [qx, qy] = AB.render.worldPoint(g, q.x, q.y - 12);
+        lx.save(); lx.translate(qx, qy); lx.scale(1, ry / rx);
         const gr = lx.createRadialGradient(0, 0, 0, 0, 0, rx);
         gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.62, 'rgba(0,0,0,0.95)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
         lx.fillStyle = gr; lx.beginPath(); lx.arc(0, 0, rx, 0, Math.PI * 2); lx.fill();
@@ -925,7 +942,8 @@
         const mp = M.players.find(q => q.slot === p.slot), owner = mp && (mp.owner || mp.wasOwner);
         if (!owner || mp.ai) continue;
         if (!V.isTalking(owner, owner === me)) continue;
-        const x = Math.min(628, Math.round(p.x) + 16), y = Math.max(56, Math.round(p.y) - 50);
+        const [px, py] = AB.render.worldPoint(this.g, p.x, p.y);
+        const x = Math.min(628, Math.round(px) + 16), y = Math.max(56, Math.round(py) - 50);
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(x + 1, y, 10, 0, Math.PI * 2); ctx.fill();
         V.drawIcon(ctx, x, y, 'talk', this.t);
       }
@@ -934,10 +952,19 @@
     // still undo shows the player standing until it's certain; then the death animation starts, as
     // late as it started here, and the powerups the player had fly out when it's over here too. Players
     // moved by a correction slide to where they belong instead of jumping (js/net.js smooth).
+    // Bad Bomber (js/badbomber.js): a Super return waits until it's certain too, like the death it came
+    // from, and a correction slides a cart along the rail as well.
     drawNet(ctx) {
       const g = this.g, s = this.session, conf = s.confirmedTick, undo = [];
       const hideSpill = (p) => { for (const [i, t] of p.spill || []) if (g.items[i] === t) { undo.push([g.items, i, t]); g.items[i] = -1; } };
+      const sm = this.cartSmooth = this.cartSmooth || {}, ticks = this.cartTick === undefined ? 0 : g.tick - this.cartTick;
+      this.cartTick = g.tick;
       g.players.forEach((p, i) => {
+        if (p.alive && p.returnTick > conf && p.returnFrom) {
+          undo.push([p, 'alive', p.alive], [p, 'cart', p.cart]);
+          p.alive = false; p.cart = { active: true, edge: p.returnFrom.edge, offset: p.returnFrom.offset, throwAt: -100 };
+          return;
+        }
         if (!p.alive && p.deathTick > conf) { hideSpill(p); undo.push([p, 'alive', p.alive]); p.alive = true; return; }
         if (!p.alive) {
           const k = p.slot, d = this.deathShown[k];
@@ -945,10 +972,25 @@
           const late = this.deathShown[k].at - p.deathTick;
           if (late > 0) {
             const dieT = Math.max(0, p.dieT - late);
-            if (dieT < p.spillAt) hideSpill(p);
+            // (a cart taking over ends the death animation, and with it this wait: dieAnim 0, dieT stops)
+            if (p.dieAnim && dieT < p.spillAt) hideSpill(p);
             undo.push([p, 'dieT', p.dieT], [p, 'dieY', p.dieY]);
             if (p.dieT > 0) p.dieY = p.dieY * dieT / p.dieT;
             p.dieT = dieT;
+          }
+          const c = p.cart;
+          if (c && c.active) {
+            // how far the cart moved since the last frame beyond its 2 px a tick is a correction: draw it
+            // where it was, and let that offset fade
+            const at = cartRail(c), m = sm[k];
+            if (!m || m.epoch !== c.epoch) sm[k] = { epoch: c.epoch, last: at, off: 0 };
+            else {
+              let moved = at - m.last;
+              if (moved > CART_PER / 2) moved -= CART_PER; else if (moved < -CART_PER / 2) moved += CART_PER;
+              m.off -= moved - AB.clamp(moved, -2 * ticks, 2 * ticks); m.last = at;
+              if (Math.abs(m.off) >= 0.5) { const [edge, offset] = cartUnrail(at + m.off); undo.push([p, 'cart', c]); p.cart = Object.assign({}, c, { edge, offset }); }
+              m.off = Math.abs(m.off) < 0.5 ? 0 : m.off * 0.8;
+            }
           }
           return;
         }
@@ -1275,6 +1317,7 @@
         { label: AB.msg(254, 'Stomped Bombs Detonate: %s').replace('%s', yesno(S.stompedDetonate)), change: () => { S.stompedDetonate = !S.stompedDetonate; } },
         { label: AB.msg(255, 'Win Matches By Kill Total: %s').replace('%s', yesno(S.winByKills)), change: () => { S.winByKills = !S.winByKills; } },
         { label: AB.msg(256, 'Gold Bomberman: %s').replace('%s', yesno(S.goldBomberman)), change: () => { S.goldBomberman = !S.goldBomberman; } },
+        { label: `Bad Bomber (human players): ${['Off', 'On', 'Super'][S.badBomber || 0]}`, change: d => { S.badBomber = ((S.badBomber || 0) + d + 3) % 3; } },
         { label: AB.msg(257, 'Enclosement Depth: %s').replace('%s', AB.msg(315 + S.enclosement)), change: (d) => { S.enclosement = (S.enclosement + d + 4) % 4; } },
         { label: AB.msg(258, 'Scheme File: %s').replace('%s', (() => { const on = AB.schemesOn(S); return on.length === 1 ? on[0].toUpperCase() + '.SCH' : on.length + ' ticked'; })()) + '  >', action: () => SC.go('schemes', { back: 'settings' }) },
         { label: AB.msg(259, 'Play Time: %s').replace('%s', fmtTime(S.playTime)), change: (d) => { S.playTime = cyc(AB.PLAY_TIMES, S.playTime, d); } },

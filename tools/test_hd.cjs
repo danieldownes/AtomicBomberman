@@ -37,7 +37,7 @@ async function environment(protocol = 'http:') {
   c.document.head = c.document.body;
   Object.defineProperty(c, 'AB_PIXELS', { get: () => c.window.AB_PIXELS });
   vm.createContext(c);
-  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','js/core.js','js/hd.js','js/gfx.js','js/victory.js','js/tilesets.js','js/game.js','js/ai.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
+  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','data/badbomber.js','js/core.js','js/hd.js','js/gfx.js','js/victory.js','js/tilesets.js','js/game.js','js/badbomber.js','js/ai.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
   const A = c.window.AB;
   A.audio = { setVolumes() {}, music() {}, play() {}, playRange() {}, PRESET_LABEL:{extended:'Extended'} };
   A.input = { layouts:[],takePresses:()=>[] };
@@ -170,7 +170,7 @@ if (require.main === module) (async()=>{
     await cancelled.A.hd.set(true);assert.equal(cancelled.A.hd.active(),true);
     console.log('PASS: cancel keeps Retro active, stops queued downloads and permits another enable.');
     const disk=await environment('file:');await disk.A.hd.set(true);
-    for(const name of ['applbite','nuckblow','corner2','xplode13']) {
+    for(const name of ['applbite','nuckblow','corner2','xplode13','badbomber']) {
       assert.ok(disk.requests.includes('hd/atlases/'+name+'.js'),name+' must load its readable script from disk');
       const ctx=disk.canvas.getContext('2d');
       ctx.clearRect(0,0,640,480);disk.A.gfx.frame(ctx,name,0,100,120,4);

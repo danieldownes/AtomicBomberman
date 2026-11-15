@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 3;
+  NP.PROTO = 4;
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original
@@ -317,7 +317,7 @@
     let arenas = 0, one = null; for (let i = 0; i < AB.LEVELS; i++) if (AB.arenaOn(S, i)) { arenas++; one = i; }
     return { scheme: AB.schemeSummary(S), arenas: arenas === 1 ? AB.levelName(one) : arenas + ' of ' + AB.LEVELS, wins: S.winsNeeded, byKills: !!S.winByKills,
              time: S.playTime, randomStart: !!S.randomStart, conveyor: S.conveyorSpeed | 0, stomped: !!S.stompedDetonate,
-             enclosement: S.enclosement | 0, diseases: !!S.diseasesDestroyable, lostToAI: !!S.lostNetToAI, gold: !!S.goldBomberman, sound: NP.soundProfile() };
+             enclosement: S.enclosement | 0, diseases: !!S.diseasesDestroyable, lostToAI: !!S.lostNetToAI, gold: !!S.goldBomberman, badBomber: S.badBomber | 0, sound: NP.soundProfile() };
   };
   // the sounds a network match uses on every computer: the host's choice in Match settings
   NP.soundProfile = function () {
@@ -797,7 +797,7 @@
     const computers = room.members.map(m => m.id);
     const sim = {};
     for (const k of ['conveyorSpeed', 'diseasesDestroyable', 'enclosement', 'playTime', 'randomStart', 'stompedDetonate',
-                     'winsNeeded', 'winByKills', 'lostNetToAI', 'scheme']) sim[k] = S[k];
+                     'winsNeeded', 'winByKills', 'lostNetToAI', 'scheme', 'badBomber']) sim[k] = S[k];
     sim.scheme = AB.pickScheme(S);
     sim.countdown = S.countdown !== false;      // one of the host's ticked schemes for this round
     // (the teams are each player's own, from the line-up, and stay so for the whole match)

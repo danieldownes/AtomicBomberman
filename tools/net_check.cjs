@@ -18,7 +18,7 @@ const vm = require('node:vm');
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 
 const WEB = path.resolve(__dirname, '..', 'web');
-const FILES = ['data/gamedata.js', 'js/core.js', 'js/game.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js', 'js/net.js'];
+const FILES = ['data/gamedata.js', 'js/core.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js', 'js/net.js'];
 // a fresh copy of the game's scripts, with a `window` of its own (as tools/ai_arena.cjs loads them)
 function loadGame() {
   const window = {};
@@ -95,13 +95,20 @@ function run(o) {
   for (const p of players) { p.team = o.teams ? o.teams[p.slot] : 0; p.bonus = o.bonus && o.bonus.slot === p.slot ? o.bonus.pw : -1; }
   // (as js/netplay.js makeRound and js/screens.js build a network round)
   const mkGame = (AB) => {
-    const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams });
-    return new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p)), match: {} });
+    const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams, badBomber: o.badBomber || 0 });
+    const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p)), match: {} });
+    if (o.scriptedCart) {
+      g.tiles.fill(0); g.items.fill(-1); g.hidden.fill(-1); g.extras.fill(null);
+      [[2,1],[2,2],[12,9]].forEach(([x,y],i)=>{g.players[i].x=AB.cellCenterX(x);g.players[i].y=AB.cellCenterY(y);});
+      g.killPlayer(g.players[0], -1, true);
+    }
+    return g;
   };
   // (as js/netscreens.js makeSession)
   const applyDrop = (g, slots) => {
     for (const i of slots) {
       const p = g.players[i]; if (!p) continue;
+      g.withdrawCart(p);
       if (o.lostNetToAI !== false) { p.isAI = true; p.ai = { plan: null, t: 0 }; p.aiLevel = o.dropLevel || 'hard'; }
       else if (p.alive) g.killPlayer(p, -1, true);
     }
@@ -109,7 +116,10 @@ function run(o) {
   const rnd = prng(o.seed ^ 0xabcdef);
   // a human, more or less: holds a direction a while, now and then a bomb or the action key
   const held = players.map(() => ({ bits: 0, left: 0 }));
-  const human = (pi) => {
+  const human = (pi, tick) => {
+    // (by the tick the press is for, not the frame: a computer holding for the others' input reads none
+    // for a while, and could miss a press timed by frames altogether)
+    if (o.scriptedCart) return pi === 0 && tick >= 245 && tick < 255 ? 16 : 0;
     const h = held[pi];
     if (--h.left <= 0) { h.bits = rnd() < 0.15 ? 0 : [1, 2, 4, 8][Math.floor(rnd() * 4)]; h.left = 4 + Math.floor(rnd() * 40); }
     return h.bits | (rnd() < 0.03 ? 16 : 0) | (rnd() < 0.01 ? 32 : 0);
@@ -132,7 +142,7 @@ function run(o) {
   };
   const S = ctxs.slice(0, nc).map((w, me) => new w.AB.net.RollbackSession(mkGame(w.AB), {
     computers: nc, me, slotsOf, inputDelay: o.delay, maxRollback: o.maxRollback, round: 1, applyDrop,
-    readLocal: (pi) => human(pi) | (o.forfeit && o.forfeit.c === me && now === o.forfeit.at ? 64 : 0),
+    readLocal: (pi) => human(pi, S[me].contig[me]) | (o.forfeit && o.forfeit.c === me && now === o.forfeit.at ? 64 : 0),
     // members send to the host (who passes it on, without a mesh) and, with a mesh, to each other
     send: (bytes) => {
       if (me === 0) { for (let c = 1; c < nc; c++) post(0, c, bytes); return; }
@@ -146,7 +156,7 @@ function run(o) {
   S.forEach((s, c) => { const sim = s.simulate.bind(s); s.simulate = (t, out) => { sim(t, out); last[c].set(t, s.snaps.get(t)); }; });
 
   const ref = mkGame(ctxs[nc].AB);
-  let refTick = 0, dropFrom = null, dropC = -1, bad = null, compared = 0;
+  let refTick = 0, dropFrom = null, dropC = -1, bad = null, compared = 0, sawCartReturn = false;
   // the replay runs on as far as every computer has confirmed (and made the corrections that came in)
   const advanceRef = () => {
     const live = [...Array(nc).keys()].filter(c => alive[c]);
@@ -162,6 +172,7 @@ function run(o) {
         slotsOf[c].forEach((pi, j) => { arr[pi] = a[j]; });
       }
       ref.step(arr);
+      if (o.scriptedCart && ref.players[0].alive && ref.players[0].cartSerial) sawCartReturn = true;
       const rs = ref.saveState(), rh = deepHash(rs);
       for (const c of live) {
         const st = last[c].get(t);
@@ -213,6 +224,7 @@ function run(o) {
     advanceRef();
   }
   advanceRef();
+  if (o.scriptedCart && !sawCartReturn && !bad) bad = { why: 'Scripted Super cart kill/re-entry never occurred' };
   const desync = S.filter((s, c) => alive[c] && s.desync).map(s => s.desync);
   // a round that ended on one computer has to end on all of them
   const stuck = left.some(Boolean) ? [...Array(nc).keys()].filter(c => alive[c] && !left[c]) : [];
@@ -225,6 +237,11 @@ const ALL = ['easy', 'medium', 'original', 'hard', 'dangerous'];
 const SCHEMES = ['basic', 'airchaos', 'confused', 'pingpong', 'bman93', 'neil', 'obstacle', 'chicane'];
 const BASE = { humans: [1, 1, 1], ais: ALL, frames: 4000, oneway: 9, jitter: 4, loss: 0.05, spikes: 0.002, spikeLen: 40, spikeExtra: 25, delay: 2, maxRollback: 20 };
 const SCENARIOS = {
+  cartRevive: ['scripted cart throw, kill and Super re-entry with 600 ms ping and packet loss', r => ({ badBomber: 2, scriptedCart: true, humans: [1,1,1], ais: [], oneway:18, jitter:8, delay:4, maxRollback:30, frames:1500 })],
+  carts:    ['human revenge carts, packet loss and 600 ms ping', r => ({ badBomber: 1, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
+  super:    ['Super human carts, mixed teams and a leaver becoming AI', r => ({ badBomber: 2, humans: [2, 2, 1], ais: ['hard', 'dangerous', 'original'], teams: [0, 0, 1, 1, 0, 1, 0, 1], drop: { c: 2, at: 500, notice: 40 } })],
+  cartBig:  ['five computers and ten human players with Super carts', r => ({ badBomber: 2, humans: [2, 2, 2, 2, 2], ais: [] })],
+  cartQuit: ['human cart forfeits and leavers withdraw', r => ({ badBomber: 2, drop: { c: 1, at: 400, notice: 30 }, lostNetToAI: false, forfeit: { c: 2, at: 700 } })],
   base:     ['3 computers, a player each, and every AI; 300 ms ping, 5% loss, lag spikes', (r) => ({})],
   drop:     ['a computer leaves: its player carries on as an AI', (r) => ({ drop: { c: 2, at: 400 + r * 137, notice: 30 + r * 7 }, dropLevel: ALL[(r + 4) % 5] })],
   dropKill: ['a computer leaves, "Lost net players revert to AIs" off', (r) => ({ drop: { c: 1, at: 300 + r * 151, notice: 40 }, lostNetToAI: false })],

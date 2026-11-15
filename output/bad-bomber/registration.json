@@ -1,0 +1,15 @@
+{
+  "width": 64,
+  "height": 80,
+  "hotspot": [
+    32,
+    76
+  ],
+  "chassisFixedBelow": 65,
+  "frames": 16,
+  "styles": [
+    "original",
+    "hd",
+    "8bit"
+  ]
+}

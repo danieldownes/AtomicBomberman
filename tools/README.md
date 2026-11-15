@@ -205,6 +205,17 @@ To test the computer players:
 
 To test network play:
 
+* `node tools/test_bad_bomber.cjs` checks human-only carts, movement, throws, Super revival,
+  attribution, immunity, round endings and save/restore determinism without packages.
+* `node tools/test_bad_bomber_gfx.cjs` uses `@napi-rs/canvas` and `sharp` to check all sixteen
+  cart cels in Original/HD/8-bit, ten player colours, both team tints, fixed chassis colours,
+  file-opened HD recolouring, arena layouts and the actual local/network setup controls.
+  Review images are saved to `output/bad-bomber/qa/`.
+* `python tools/build_bad_bomber.py` (Pillow) rebuilds the reviewed hover sources into the
+  runtime atlases, Original/HD head masks and HD pixel-readable script. Source art and
+  generation prompts are retained in `output/bad-bomber/`; the separate HD character-refresh
+  previews are not used by the game.
+
 * `node tools/net_check.cjs` (Node 18 or later, no packages) plays network rounds headless through
   the real rollback session (`web/js/net.js`), each computer with its own copy of the game's code as
   in separate browsers, over a simulated bad network, and checks they stay in step. `--list` lists

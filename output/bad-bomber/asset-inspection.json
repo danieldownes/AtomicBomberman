@@ -1,0 +1,26 @@
+[
+  {
+    "file": "output/bad-bomber/bad-bomber-classic-v1.png",
+    "width": 1254,
+    "height": 1254,
+    "grid": "4x4",
+    "cellWidth": 313.5,
+    "cellHeight": 313.5,
+    "transparentPixels": 1168477,
+    "opaquePixels": 3207,
+    "partialAlphaPixels": 400832,
+    "cornerAlpha": 0
+  },
+  {
+    "file": "output/bad-bomber/bad-bomber-hd-v3.png",
+    "width": 1247,
+    "height": 1261,
+    "grid": "4x4",
+    "cellWidth": 311.75,
+    "cellHeight": 315.25,
+    "transparentPixels": 1148382,
+    "opaquePixels": 655,
+    "partialAlphaPixels": 423430,
+    "cornerAlpha": 0
+  }
+]
