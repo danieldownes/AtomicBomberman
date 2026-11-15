@@ -808,6 +808,9 @@
           if (S.teamPlay) G.prewarm(['badbomber'], [p.color, p.team ? 2 : 0]);
         }
       }
+      // and the colour a diseased player flashes: black, white for a black player (js/render.js)
+      G.prewarm(['walk', 'stand'], 1);
+      if (M.players.some(p => p.color === 1)) G.prewarm(['walk', 'stand'], 0);
       // decode the timing-critical effects up front; voice clips decode on first use
       A.predecode(100, 299); A.predecode(300, 363); A.predecode(1300, 1330); A.predecode(2700, 2799);
     },

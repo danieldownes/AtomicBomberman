@@ -289,6 +289,8 @@ late. Now it uses **rollback**, the way fighting games do it:
   is better done while the round loads: in team games the loading screen works out where each
   bomberman's head is in every frame of its main sprites (about 0.3 s, once a session), which the
   first team round otherwise did as it went, stalling for up to half a second in its first seconds.
+  A diseased player flashes one colour (black) rather than all ten, each of which meant sprites to
+  recolour mid-round (stalls of up to 160 ms).
 * **Time sync.** Every packet carries the sender's tick. Each computer measures "their tick when
   sent minus my tick on arrival" for each other one, and they swap the figures; half the difference
   is how far ahead one is, with the latency cancelled out. A computer more than 2 ticks ahead

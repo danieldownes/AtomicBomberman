@@ -163,7 +163,9 @@ characters); Backspace deletes, and an empty name is "Player 3" again. The name 
 tags at the round start, the results and the victory screen. Tab switches a player's team (T now
 types). In team games each bomberman's suit turns its team's colour (white or red) two seconds into
 the round, as in the original, but the head keeps the player's own colour, so you can still tell who
-is who. A diseased player's head flashes black (white on a black player).
+is who. A diseased player flashes black (white on a black player): the whole bomberman, or in team
+games the head. It used to flash through every colour, and recolouring the sprites for each new one
+mid-round stalled the game for a moment, which in a network game holds up everyone.
 
 * **Original** (js/original.js): the 1997 game's own AI, ported from its executable (BM95.EXE). The
   comments name the original function behind each part, so it reads side by side with

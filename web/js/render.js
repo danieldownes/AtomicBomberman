@@ -267,15 +267,15 @@
   function drawPlayer(ctx, g, p, t) {
     if (p.returnShield > 0 && (t >> 2) % 2) return;
     const dn = AB.DIRNAME[p.dir];
-    let color = p.color;
+    // a diseased player flashes black (white if they are black): one colour, not every colour in turn,
+    // as each colour is more sprites to recolour, and recolouring mid-round holds up a network game for
+    // everyone
     const sick = p.alive && p.disT > 0 && (t >> 2) % 2;
-    if (sick) color = (t * 7 + p.slot * 3) % 10;      // diseased players flash
+    let color = sick ? (p.color === 1 ? 0 : 1) : p.color;
     // team colours after a while (TEAM0.PCX white, TEAM1.PCX red), all but the head, which still shows
-    // who it is (js/gfx.js); all over in a death, and on the classic sprites, which only have their
-    // heads coloured. A diseased head flashes black (white on a black player) rather than through every
-    // colour: each head colour is more sprites to recolour, and doing that mid-round holds up a network
-    // game for everyone.
-    if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) { const team = p.team ? 2 : 0; color = p.alive && !classic ? [sick ? (p.color === 1 ? 0 : 1) : p.color, team] : team; }
+    // who it is (js/gfx.js), and flashes; all over in a death, and on the classic sprites, which only
+    // have their heads coloured
+    if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) { const team = p.team ? 2 : 0; color = p.alive && !classic ? [color, team] : team; }
     if (classic) { if (p.alive && p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return; drawClassicPlayer(ctx, g, p, t, color, dn); return; }
     if (!p.alive) {
       const name = 'die green ' + p.dieAnim;
