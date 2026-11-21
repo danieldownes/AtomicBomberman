@@ -16,6 +16,14 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     assert.deepEqual(A.render.cartPoint(2,0),A.render.cartPoint(3,360));
     assert.deepEqual(A.render.cartPoint(3,0),A.render.cartPoint(0,0));
     assert.ok(A.render.cartPoint(0,22)[0]-A.render.cartPoint(0,20)[0]>0,'Movement between cell centres must be visibly smooth');
+    assert.equal(A.render.cartPoint(3,180)[0],8,'Left carts belong at the canvas edge');
+    assert.equal(A.render.cartPoint(1,180)[0],632,'Right carts belong at the canvas edge');
+    assert.equal(A.render.cartPoint(2,280)[1],486,'Bottom carts may be partially clipped');
+    for(const mode of [0,1,2]){
+      const g={badBomberEnabled:()=>mode>0};
+      assert.deepEqual(Array.from(A.render.worldPoint(g,20,64)),[20,64],'Bad Bomber must not move or scale the arena origin');
+      assert.deepEqual(Array.from(A.render.worldPoint(g,620,460)),[620,460],'Bad Bomber must not move or scale the arena boundary');
+    }
     // Exercise the actual local setup control, including default selection and persisted changes.
     A.screens.go('options');const menu=A.screens.current();assert.equal(menu.items()[menu.sel].label,'START THE MATCH!');
     menu.sel=menu.items().findIndex(i=>i.label==='Bad Bomber');menu.key({code:'Enter'});assert.equal(A.settings.badBomber,1);assert.equal(JSON.parse(storage.get('ab_settings')).badBomber,1);
@@ -77,6 +85,9 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
         await A.tilesets.prepare(level);
         const g=new A.Game({settings:{...A.defaultSettings(),badBomber:2,teamPlay:true,playTime:0,enclosement:0,randomStart:false},
           level,seed:1997,scheme:c.window.AB_DATA.schemes.basic,match:{},players:Array.from({length:10},(_,slot)=>({slot,color:slot,team:slot%2,ai:false}))});
+        // Without active carts the complete rendered board must be identical in Off/On/Super.
+        g.S.badBomber=0;A.render.draw(canvas.getContext('2d'),g,0);const fullSize=pixels(canvas);
+        for(const setting of [1,2]){g.S.badBomber=setting;A.render.draw(canvas.getContext('2d'),g,0);assert.deepEqual(pixels(canvas),fullSize,`${mode} arena ${level}: Bad Bomber changed board size or added a border`);}
         for(let i=0;i<6;i++)g.killPlayer(g.players[i],-1,true);
         for(let t=0;t<61;t++)g.step(new Int32Array(10));g.tick=180;
         for(let i=0;i<6;i++){const cart=g.players[i].cart;assert.ok(cart?.active);cart.edge=i%4;cart.offset=cart.edge%2?(i===1?360:0):(i===2?560:i===4?280:0);cart.throwAt=g.tick-(i%4)*6;}
@@ -99,7 +110,7 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     A.settings.badBomber=0;host.key({code:'Enter'});assert.equal(published.badBomber,1);assert.equal(JSON.parse(storage.get('ab_settings')).badBomber,1);
     host.key({code:'ArrowRight'});assert.equal(A.netplay.makeRound(0).sim.badBomber,2);
     A.screens.render(canvas.getContext('2d'));save('network-settings',canvas);
-    fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas:25,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
+    fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas:25,fullSizeArena:true,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
     console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, 25 arena renders, file:// remaps and local/network controls.');
   }finally{clearInterval(timer);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

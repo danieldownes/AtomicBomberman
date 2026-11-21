@@ -83,8 +83,9 @@ With On, a defeated human returns after one second in a hover cart outside the a
 Use Left/Right along the top and bottom, and Up/Down along the sides, turning at the
 corners. The cart keeps facing inward while moving sideways. Press Bomb to throw a
 normal range-two bomb; another can be thrown once that cart bomb has exploded or left
-the arena. Holding Bomb does not repeat throws. The arena is drawn slightly smaller to
-leave room for the carts; its simulation and cell sizes stay the same.
+the arena. Holding Bomb does not repeat throws. The arena stays at its normal full size.
+Carts sit at the screen edges, with slight clipping at the sides and bottom; top carts
+stay below the score bar. Enabling Bad Bomber adds no border or arena scaling.
 
 Super also lets a cart-bomb kill of an enemy return its owner at the victim's position,
 or the nearest free cell, with one bomb, minimum flame range and two seconds of flame

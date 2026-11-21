@@ -5,12 +5,14 @@
   const { COLS, ROWS, CW, CH, OX, OY } = AB;
   const idx = (x, y) => y * COLS + x;
   const Rn = AB.render = {};
-  const cartLayout = g => !!(g.badBomberEnabled && g.badBomberEnabled());
-  Rn.worldPoint = (g, x, y) => cartLayout(g) ? [320 + (x - 320) * 0.84, 270 + (y - 270) * 0.84] : [x, y];
-  // One continuous outer rail; adjacent edges share the exact same corner position.
+  const cartsEnabled = g => !!(g.badBomberEnabled && g.badBomberEnabled());
+  // Screen overlays and the world share the original coordinates, including with carts enabled.
+  Rn.worldPoint = (_g, x, y) => [x, y];
+  // The rail sits at the screen edges, with slight sprite clipping on the sides/bottom.
+  // Its top stays below the score bar; adjacent edges share the exact same corner.
   Rn.cartPoint = (edge, offset) => edge % 2
-    ? [edge === 1 ? 602 : 38, 92 + offset * 385 / ((ROWS - 1) * CH)]
-    : [38 + offset * 564 / ((COLS - 1) * CW), edge === 0 ? 92 : 477];
+    ? [edge === 1 ? 632 : 8, 88 + offset * 398 / ((ROWS - 1) * CH)]
+    : [8 + offset * 624 / ((COLS - 1) * CW), edge === 0 ? 88 : 486];
 
   // anchors: tiles/items/bombs use the cell's bottom-centre with the frame hotspot (no sequence
   // offsets), flames and bombermen use the cell centre + the per-state offsets stored in the .ANI.
@@ -81,10 +83,6 @@
     // Classic is 8-bit art, HD or not (it has no HD pictures): its pixels stay sharp
     const smooth = ctx.imageSmoothingEnabled;
     ctx.save();
-    if (cartLayout(g)) {
-      ctx.fillStyle = '#11151d'; ctx.fillRect(0, 0, AB.W, AB.H);
-      ctx.translate(320, 270); ctx.scale(0.84, 0.84); ctx.translate(-320, -270);
-    }
     if (classic) ctx.imageSmoothingEnabled = false;
     AB.tilesets.drawField(ctx, lvl);
     // the status bar's own panel, under the sprites: flush with the top and sides, half see-through
@@ -166,13 +164,13 @@
       sprites.push({ y: b.y + (h ? 40 : -1), fn: () => {
         if (h) G.draw(ctx, 'shadow', 0, b.x, b.y + 16, -1, false);
         let x = b.x, y = b.y + 17 - h;
-        if (b.cartLaunch && b.motion === 2 && g.tick - b.dropTick < 18 && cartLayout(g)) {
-          // The physical rail is outside the inset world. Blend the launch from the cart's
+        if (b.cartLaunch && b.motion === 2 && g.tick - b.dropTick < 18 && cartsEnabled(g)) {
+          // The physical rail is at the screen edge. Blend the launch from the cart's
           // hands into the original airborne path, without changing collision or timing.
           const [sx, sy] = Rn.cartPoint(b.cartLaunch.edge, b.cartLaunch.offset);
           const [wx, wy] = Rn.worldPoint(g, AB.cellCenterX(b.cx), AB.cellCenterY(b.cy) + 17);
           const weight = 1 - (g.tick - b.dropTick) / 18;
-          x += (sx - wx) * weight / 0.84; y += (sy - 22 - wy) * weight / 0.84;
+          x += (sx - wx) * weight; y += (sy - 22 - wy) * weight;
         }
         drawBomb(ctx, seq, b.anim, x, y, b.color);
       } });
@@ -211,8 +209,7 @@
     for (const L of landed) drawChips(ctx, L);
     ctx.restore();
     ctx.imageSmoothingEnabled = smooth;
-    if (cartLayout(g)) drawCarts(ctx, g, t);
-    if (cartLayout(g)) { ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, AB.W, BAR_H); }
+    if (cartsEnabled(g)) drawCarts(ctx, g, t);
     drawHud(ctx, g, t);
     if (g.hurryShown > 0 && Math.floor(g.hurryShown / 8) % 2 === 0) G.draw(ctx, 'hurry', 0, 320, 260, -1, false);
   };
