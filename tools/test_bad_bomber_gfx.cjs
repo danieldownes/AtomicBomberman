@@ -19,6 +19,8 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     assert.equal(A.render.cartPoint(3,180)[0],8,'Left carts belong at the canvas edge');
     assert.equal(A.render.cartPoint(1,180)[0],632,'Right carts belong at the canvas edge');
     assert.equal(A.render.cartPoint(2,280)[1],486,'Bottom carts may be partially clipped');
+    assert.equal(A.render.cartPoint(0,280)[1],69,'Top rail is lowered by one third of the visible cart height');
+    assert.equal(A.BAD_BOMBER.scale,0.62*1.25,'Carts must be 25% larger');
     for(const mode of [0,1,2]){
       const g={badBomberEnabled:()=>mode>0};
       assert.deepEqual(Array.from(A.render.worldPoint(g,20,64)),[20,64],'Bad Bomber must not move or scale the arena origin');
@@ -111,6 +113,6 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     host.key({code:'ArrowRight'});assert.equal(A.netplay.makeRound(0).sim.badBomber,2);
     A.screens.render(canvas.getContext('2d'));save('network-settings',canvas);
     fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas:25,fullSizeArena:true,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
-    console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, 25 arena renders, file:// remaps and local/network controls.');
+    console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, 25 full-size arena renders, enlarged carts, file:// remaps and local/network controls.');
   }finally{clearInterval(timer);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

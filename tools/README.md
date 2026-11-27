@@ -211,6 +211,12 @@ To test network play:
   cart cels in Original/HD/8-bit, ten player colours, both team tints, fixed chassis colours,
   file-opened HD recolouring, arena layouts and the actual local/network setup controls.
   Review images are saved to `output/bad-bomber/qa/`.
+* `node tools/preview_bad_bomber.cjs` uses the same packages to render Original, HD and
+  8-bit previews with a cart on each side. Cyan guides show the character-centre rail;
+  coloured guides show each cart's nearest throwing lane. Guides are only in the previews.
+  It also checks that top carts only graze the upper edge of the first row. The contact sheet is
+  `output/bad-bomber/qa/rails-preview.png`; `rails-{mode}-clean.png` captures the game
+  without review guides.
 * `python tools/build_bad_bomber.py` (Pillow) rebuilds the reviewed hover sources into the
   runtime atlases, Original/HD head masks and HD pixel-readable script. Source art and
   generation prompts are retained in `output/bad-bomber/`; the separate HD character-refresh

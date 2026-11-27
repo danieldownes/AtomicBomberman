@@ -8,11 +8,8 @@
   const cartsEnabled = g => !!(g.badBomberEnabled && g.badBomberEnabled());
   // Screen overlays and the world share the original coordinates, including with carts enabled.
   Rn.worldPoint = (_g, x, y) => [x, y];
-  // The rail sits at the screen edges, with slight sprite clipping on the sides/bottom.
-  // Its top stays below the score bar; adjacent edges share the exact same corner.
-  Rn.cartPoint = (edge, offset) => edge % 2
-    ? [edge === 1 ? 632 : 8, 88 + offset * 398 / ((ROWS - 1) * CH)]
-    : [8 + offset * 624 / ((COLS - 1) * CW), edge === 0 ? 88 : 486];
+  // Top carts overlap the scoreboard; the other sides stay at the screen edges.
+  Rn.cartPoint = AB.cartPoint;
 
   // anchors: tiles/items/bombs use the cell's bottom-centre with the frame hotspot (no sequence
   // offsets), flames and bombermen use the cell centre + the per-state offsets stored in the .ANI.
@@ -167,10 +164,10 @@
         if (b.cartLaunch && b.motion === 2 && g.tick - b.dropTick < 18 && cartsEnabled(g)) {
           // The physical rail is at the screen edge. Blend the launch from the cart's
           // hands into the original airborne path, without changing collision or timing.
-          const [sx, sy] = Rn.cartPoint(b.cartLaunch.edge, b.cartLaunch.offset);
+          const [sx, sy] = AB.cartCenter(b.cartLaunch.edge, b.cartLaunch.offset);
           const [wx, wy] = Rn.worldPoint(g, AB.cellCenterX(b.cx), AB.cellCenterY(b.cy) + 17);
           const weight = 1 - (g.tick - b.dropTick) / 18;
-          x += (sx - wx) * weight; y += (sy - 22 - wy) * weight;
+          x += (sx - wx) * weight; y += (sy - wy) * weight;
         }
         drawBomb(ctx, seq, b.anim, x, y, b.color);
       } });
@@ -209,8 +206,8 @@
     for (const L of landed) drawChips(ctx, L);
     ctx.restore();
     ctx.imageSmoothingEnabled = smooth;
-    if (cartsEnabled(g)) drawCarts(ctx, g, t);
     drawHud(ctx, g, t);
+    if (cartsEnabled(g)) drawCarts(ctx, g, t);
     if (g.hurryShown > 0 && Math.floor(g.hurryShown / 8) % 2 === 0) G.draw(ctx, 'hurry', 0, 320, 260, -1, false);
   };
 
@@ -225,7 +222,7 @@
       if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) color = classic ? (p.team ? 2 : 0) : [p.color, p.team ? 2 : 0];
       ctx.save(); ctx.imageSmoothingEnabled = !classic && !!(AB.hd && AB.hd.active());
       ctx.translate(Math.round(x), Math.round(y + Math.sin((t + p.slot * 9) / 12)));
-      ctx.scale(0.62, 0.62);
+      ctx.scale(AB.BAD_BOMBER.scale, AB.BAD_BOMBER.scale);
       G.frame(ctx, classic ? 'badbomber8' : 'badbomber', dir * 4 + frame, 0, 0, color);
       ctx.restore();
     }

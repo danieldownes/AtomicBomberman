@@ -25,11 +25,20 @@ After defeat, a human enters a hovering cart after sixty ticks. Direction contro
 
 Super returns a player on an enemy kill caused by their cart bomb's own flames. Ordinary pre-death bombs, friendly kills, crushing and chain-triggered ordinary bombs cannot earn a return. Provenance survives bomb-array reuse and residual flames; a cart generation can earn only one return. Death/re-entry resolves before last-survivor checks. The returning player has basic powers and 120 ticks of flame immunity; closing walls still crush them.
 
-Original/HD/8-bit hover atlases contain sixteen registered cels with fixed cockpit/chassis anchors. Original and HD have separate authored head masks, including raised-glove regions, so the existing green-chroma technique preserves player helmet colour while applying team body/glove colour. Classic follows its existing team convention. The fixed cart and violet lights retain their colours. The corrected HD pixel companion works from disk. As updated on 21 November 2026, the arena remains full size with no additional border or scaling. Carts sit at the screen edges with slight side/bottom clipping and the top route below the score bar; names/countdown/talk overlays use the original world coordinates.
+Original/HD/8-bit hover atlases contain sixteen registered cels with fixed cockpit/chassis anchors. Original and HD have separate authored head masks, including raised-glove regions, so the existing green-chroma technique preserves player helmet colour while applying team body/glove colour. Classic follows its existing team convention. The fixed cart and violet lights retain their colours. The corrected HD pixel companion works from disk. As updated on 27 November 2026, the arena remains full size with no additional border or scaling. Carts sit at the screen edges with slight side/bottom clipping. The top route overlaps the scoreboard and grazes the first row's upper edge, with carts drawing over the scoreboard text. Carts are 25% larger (0.775 scale) and move twice as fast (four rail units per tick). Simulation and renderer share the same rail geometry and fixed sprite centre for nearest-row/column targeting, initial placement and bomb launch visuals. Cosmetic bobbing does not change the target lane. Names/countdown/talk overlays use the original world coordinates.
 
 The revised HD running/death/idle character animations in ../hd-character-refresh/ are **not installed or referenced by the game**. Existing character atlases, backgrounds and tiles have not been replaced.
 
 ## Verification
+
+27 November rail update: all 18 mechanic checks passed, including twice-speed movement,
+initial lane alignment and exhaustive nearest-lane checks across all four rails. All five
+cart network scenarios passed with latency/loss/rollback. The graphics suite passed all
+25 full-size arena renders and all three colour/team modes. `tools/preview_bad_bomber.cjs`
+generated annotated rail previews and clean captures in qa/, and verified pixel-for-pixel
+that top carts leave the lower two thirds of the first row and every subsequent row
+unchanged in Original, HD and 8-bit. Following preview feedback, the top rail was lowered
+17 screen pixels, approximately one third of the visible cart height, from y=52 to y=69.
 
 - tools/test_bad_bomber.cjs: all 15 mechanic checks passed, including Off equivalence, human-only eligibility, corners, bomb limits, bounded flight, Super reset/immunity, attribution, repeated/simultaneous kills, forfeits/disconnects, endings and deterministic save/restore/checksum.
 - tools/net_check.cjs --runs 2 --workers 4: all 36 cases from the initial 18-scenario matrix passed, including cart modes, ten humans, leavers/forfeits and the existing latency/loss/clock/rollback matrix.

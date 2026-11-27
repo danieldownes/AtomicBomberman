@@ -41,9 +41,39 @@ test('Fixed activation delay and held bomb cannot auto-throw',()=>{
 });
 test('Every edge faces/throws inward and corners connect with tangent controls',()=>{
   const g=game(),p=activate(g),c=p.cart;
-  for(const [edge,offset,expected] of [[0,80,[2,-1,2]],[1,72,[15,2,3]],[2,80,[2,11,0]],[3,72,[-1,2,1]]]){c.edge=edge;c.offset=offset;assert.deepEqual(Array.from(g.cartOrigin(p)),expected);}
-  const corners=[[0,0,I.DOWN,3,2],[0,560,I.DOWN,1,2],[2,0,I.UP,3,358],[2,560,I.UP,1,358],[1,0,I.LEFT,0,558],[3,0,I.RIGHT,0,2],[1,360,I.LEFT,2,558],[3,360,I.RIGHT,2,2]];
+  for(const [edge,offset,expected] of [[0,80,[1,-1,2]],[1,72,[15,1,3]],[2,80,[1,11,0]],[3,72,[-1,1,1]]]){c.edge=edge;c.offset=offset;assert.deepEqual(Array.from(g.cartOrigin(p)),expected);}
+  const corners=[[0,0,I.DOWN,3,4],[0,560,I.DOWN,1,4],[2,0,I.UP,3,356],[2,560,I.UP,1,356],[1,0,I.LEFT,0,556],[3,0,I.RIGHT,0,4],[1,360,I.LEFT,2,556],[3,360,I.RIGHT,2,4]];
   for(const [edge,off,bits,next,position] of corners){c.edge=edge;c.offset=off;ticks(g,1,bits);assert.equal(c.edge,next);assert.equal(c.offset,position);}
+});
+
+test('Carts move twice as fast along all four sides',()=>{
+  const g=game(),p=activate(g);
+  for(const [edge,bits] of [[0,I.RIGHT],[1,I.DOWN],[2,I.LEFT],[3,I.UP]]){
+    Object.assign(p.cart,{edge,offset:200});ticks(g,10,bits);
+    assert.equal(p.cart.edge,edge);assert.equal(p.cart.offset,edge<2?240:160);
+  }
+});
+
+test('New carts line up with their death cell on each side',()=>{
+  const g=game(),p=g.players[0];
+  for(const [x,y,edge] of [[5,0,0],[14,4,1],[8,10,2],[0,6,3]]){
+    at(g,p,x,y);g.makeCart(p);assert.equal(p.cart.edge,edge);
+    const [cx,cy]=g.cartOrigin(p);assert.equal(edge%2?cy:cx,edge%2?y:x);
+  }
+});
+
+test('Every throw follows the closest row/column to the visible sprite centre',()=>{
+  const g=game(),p=activate(g);
+  for(let edge=0;edge<4;edge++)for(let offset=0;offset<=(edge%2?360:560);offset++){
+    Object.assign(p.cart,{edge,offset});
+    const horizontal=edge%2===0, [px,py]=A.cartCenter(edge,offset), coordinate=horizontal?px:py;
+    const centres=Array.from({length:horizontal?A.COLS:A.ROWS},(_,i)=>horizontal?A.cellCenterX(i):A.cellCenterY(i));
+    const [cx,cy]=g.cartOrigin(p), lane=horizontal?cx:cy;
+    assert.ok(Math.abs(centres[lane]-coordinate)<=Math.min(...centres.map(v=>Math.abs(v-coordinate)))+1e-9,`edge ${edge} offset ${offset}: wrong lane`);
+    g.throwCartBomb(p);const b=g.bombs.find(b=>b.id===p.cart.shot);
+    // punchBomb advances the bomb into its flight immediately; its transverse lane stays fixed.
+    assert.equal(horizontal?b.cx:b.cy,lane);b.dead=true;p.cart.shot=0;
+  }
 });
 test('One ordinary radius-two cart bomb; it lands, explodes and releases the allowance',()=>{
   const g=game(),p=activate(g);p.pw.fill(9);p.dis.fill(true);

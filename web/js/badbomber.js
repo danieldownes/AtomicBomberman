@@ -2,6 +2,14 @@
 'use strict';
 (function (AB) {
   const P = AB.Game.prototype, { COLS, ROWS, CW, CH, IN } = AB;
+  // Shared by simulation and renderer: the rail is in unscaled screen coordinates.
+  // Atlas hotspot is (32,76); (32,40) is the fixed sprite centre, independent of pose/bobbing.
+  // Lowered 17px from the first preview: one third of the visible 64px-tall cart at 0.775 scale.
+  const rail = AB.BAD_BOMBER = Object.freeze({ left: 8, right: 632, top: 69, bottom: 486, scale: 0.62 * 1.25, speed: 4 });
+  AB.cartPoint = (edge, offset) => edge % 2
+    ? [edge === 1 ? rail.right : rail.left, rail.top + offset * (rail.bottom - rail.top) / ((ROWS - 1) * CH)]
+    : [rail.left + offset * (rail.right - rail.left) / ((COLS - 1) * CW), edge === 0 ? rail.top : rail.bottom];
+  AB.cartCenter = (edge, offset) => { const [x, y] = AB.cartPoint(edge, offset); return [x, y - 36 * rail.scale]; };
   const base = {};
   for (const name of ['step', 'updatePlayer', 'killPlayer', 'flameAtPlayer', 'explode', 'setFlame', 'flyBomb', 'checkRoundEnd', 'endRound', 'updateAIFinale', 'checksum']) base[name] = P[name];
   const cell = (p) => AB.cellY(p.y) * COLS + AB.cellX(p.x);
@@ -19,8 +27,12 @@
     const x = AB.clamp(AB.cellX(p.x), 0, COLS - 1), y = AB.clamp(AB.cellY(p.y), 0, ROWS - 1);
     const distances = [y, COLS - 1 - x, ROWS - 1 - y, x];
     const edge = distances.indexOf(Math.min(...distances));
+    // Start opposite the death cell, using the same visible centre as bomb targeting.
+    const offset = edge % 2
+      ? (AB.cellCenterY(y) + 36 * rail.scale - rail.top) * (ROWS - 1) * CH / (rail.bottom - rail.top)
+      : (AB.cellCenterX(x) - rail.left) * (COLS - 1) * CW / (rail.right - rail.left);
     p.cartSerial = (p.cartSerial || 0) + 1;
-    p.cart = { edge, offset: edge % 2 ? y * CH : x * CW, ready: this.tick + AB.TPS,
+    p.cart = { edge, offset: AB.clamp(Math.round(offset), 0, edge % 2 ? (ROWS - 1) * CH : (COLS - 1) * CW), ready: this.tick + AB.TPS,
       epoch: p.cartSerial, active: false, shot: 0, throwAt: -100, winding: false };
   };
   P.updatePlayer = function (p) {
@@ -51,7 +63,7 @@
     }
     const delta = c.edge % 2 ? ((bits & IN.DOWN ? 1 : 0) - (bits & IN.UP ? 1 : 0)) : ((bits & IN.RIGHT ? 1 : 0) - (bits & IN.LEFT ? 1 : 0));
     const limit = c.edge % 2 ? maxY : maxX;
-    const next = c.offset + delta * 2;
+    const next = c.offset + delta * rail.speed;
     if (next < 0 || next > limit) {
       const old = c.edge;
       if (old === 0 || old === 2) { c.edge = next < 0 ? 3 : 1; c.offset = old === 0 ? 0 : maxY; }
@@ -61,7 +73,10 @@
     if ((bits & IN.BOMB) && !(p.prevIn & IN.BOMB) && !c.shot) { c.throwAt = this.tick; c.winding = true; }
   };
   P.cartOrigin = function (p) {
-    const c = p.cart, x = Math.round(c.offset / CW), y = Math.round(c.offset / CH);
+    const c = p.cart, [px, py] = AB.cartCenter(c.edge, c.offset);
+    // Cell boundaries are the midpoints between adjacent cell centres. Clamp the corners
+    // to the first/last lane when the cart centre lies outside the playable rectangle.
+    const x = AB.clamp(AB.cellX(px), 0, COLS - 1), y = AB.clamp(AB.cellY(py), 0, ROWS - 1);
     return c.edge === 0 ? [x, -1, 2] : c.edge === 1 ? [COLS, y, 3] : c.edge === 2 ? [x, ROWS, 0] : [-1, y, 1];
   };
   P.throwCartBomb = function (p) {
