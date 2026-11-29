@@ -1,0 +1,8 @@
+Use case: style-transfer.
+Asset type: one transparent game sprite, HD graphics mode for this Atomic Bomberman project.
+Input image 1: the ACTUAL current HD bomb sprite; use its camera, smooth 3D shading, material and lighting style.
+Input image 2: the generated original-mode poop bomb; use its brown coiled form, curled tip, fuse placement and silhouette as the design reference.
+Primary request: make the HD version of that SAME poop-styled bomb. A squat, three-coil dark chocolate-brown cartoon poop mound with curled tip, and one short burning fuse emerging from a small ochre/gold socket at the upper left. Keep it unmistakably a live bomb.
+Style: clean high-quality smooth pre-rendered 3D game sprite consistent with the actual HD reference, soft dimensional shading, subtle satin highlights from upper left, dark lower-right shading; crisp smooth alpha edges. Do not introduce pixel blocks or photorealistic gross detail.
+Composition: exactly one complete isolated sprite with the same design and approximate bottom-centred footprint as the original-mode variant, all fuse and coil details inside the canvas, generous transparent margin.
+Constraints: genuine transparent alpha background. No text, panels, grid, scenery, eyes, face, mouth, emoji treatment, flies, detached stink marks or external cast shadow. Preserve the warm brown body, gold fuse socket and tiny orange-yellow ember. This is a sprite preview, not a mockup.

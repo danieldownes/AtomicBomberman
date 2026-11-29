@@ -719,6 +719,8 @@
         kind: p.pw[PW.JELLY] ? 2 : 0, motion: 0, dir: 0, acc: 0, stop: false,
         fly: null, holder: -1, dud: false, dead: false, dropTick: this.tick, anim: 0,
       };
+      // Capture appearance at placement, including automatic drops; ordinary POOPS keeps normal art.
+      if (p.dis[DIS.CRACKPOOPS]) b.poop = true;
       // trigger: as many remote bombs as your bomb count, then back to normal (fcn.0041eb13)
       if (p.pw[PW.TRIGGER] && (p.trigUsed | 0) < this.maxBombs(p)) { b.kind = 1; p.trigUsed = (p.trigUsed | 0) + 1; }
       if (p.dis[DIS.SHORTFUZE]) b.fuse = Math.floor(b.fuse / 3);
@@ -1210,7 +1212,7 @@
         for (const v of p.pw) mix(v);
         for (let d = 0; d < AB.DIS_COUNT; d++) mix(p.dis[d] ? d + 1 : 0);
       }
-      for (const b of this.bombs) if (b && !b.dead) { mix(b.x); mix(b.y); mix(b.t); mix(b.motion); mix(b.dir); }
+      for (const b of this.bombs) if (b && !b.dead) { mix(b.x); mix(b.y); mix(b.t); mix(b.motion); mix(b.dir); if (b.poop) mix(0x504f4f50); }
       for (const a of this.aliens) { mix(a.x); mix(a.y); mix(a.alive ? a.dir + 1 : 0); }
       for (let i = 0; i < N; i++) { mix(this.tiles[i]); mix(this.items[i]); mix(this.flameT[i]); mix(this.brickT[i]); mix(this.bombAt[i]); }
       return h >>> 0;

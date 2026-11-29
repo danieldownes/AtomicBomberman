@@ -56,15 +56,16 @@
   // tools/build_bomb_transforms.py. Between two states it blends, so the bomb moves smoothly.
   const BOMB_XF = {"bombs":[[1.0,1.0,0.0,-0.0,0.0],[0.9563,0.9563,0.0,-0.0029,0.0598],[0.9142,0.9142,0.0,-0.0057,0.1174],[0.8675,0.8675,0.0,-0.0088,0.1812],[0.8262,0.8262,0.0,-0.0115,0.2376],[0.773,0.773,0.0,-0.0151,0.3104],[0.7256,0.7256,0.0,-0.0182,0.3753],[0.6794,0.6794,0.0,-0.0213,0.4384],[0.6352,0.6352,0.0,-0.0242,0.4987],[0.5918,0.5918,0.0,-0.0271,0.5581],[0.893,0.8523,0.1504,-0.317,-0.5731],[0.8858,0.8608,0.104,-0.2979,-0.399],[0.8759,0.8664,0.0495,-0.2969,-0.1857],[0.8666,0.8685,-0.0015,0.0547,-0.1572],[0.8736,0.8666,-0.0538,0.3857,-0.1889],[0.8727,0.8671,-0.104,0.505,-0.1384],[0.8745,0.8644,-0.1565,0.626,-0.3026]],"triganim":[[1.0,1.0,0.0,-0.0,-0.0],[0.9579,0.9579,0.0,-0.0025,-0.7895],[0.9127,0.9127,0.0,-0.0052,-1.6371],[0.8709,0.8709,0.0,-0.0077,-2.4219],[0.8276,0.8276,0.0,-0.0103,-3.2339],[0.777,0.777,0.0,-0.0133,-4.1818],[0.7257,0.7257,0.0,-0.0163,-5.1439],[0.6819,0.6819,0.0,-0.0189,-5.9662],[0.6345,0.6345,0.0,-0.0217,-6.8532],[0.5983,0.5983,0.0,-0.0239,-7.533]],"duds":[[1.0,1.0,0.0,0.0,0.0],[1.0,1.0,0.0,0.0,0.0]]};
   const BOMB_BASE = { bombs: ['bombs', 0], triganim: ['triganim', 0], duds: ['bombs', 0] };
-  function drawBomb(ctx, seq, anim, x, y, color) {
+  function drawBomb(ctx, seq, anim, x, y, color, poop = false) {
+    if (poop && classic) { G.draw(ctx, 'poop bomb classic', Math.floor(anim / 3), x, y, -1, false); return; }
     const s = G.seq(seq), xf = s && BOMB_XF[s.ani], base = s && BOMB_BASE[s.ani];
-    if (!xf || !AB.hd || !AB.hd.atlas(base[0])) { G.draw(ctx, seq, Math.floor(anim / 3), x, y, color, false); return; }
+    if (!xf || (!poop && (!AB.hd || !AB.hd.atlas(base[0])))) { G.draw(ctx, seq, Math.floor(anim / 3), x, y, color, false); return; }
     const n = s.states.length, pos = anim / 3, i = Math.floor(pos) % n, f = pos - Math.floor(pos);
     const a = xf[s.states[i][0]], b = xf[s.states[(i + 1) % n][0]], m = a.map((v, k) => v + (b[k] - v) * f);
     ctx.save();
     ctx.translate(x, y); ctx.transform(m[0], 0, m[2], m[1], m[3], m[4]);
-    ctx.imageSmoothingEnabled = true;
-    G.frame(ctx, base[0], base[1], 0, 0, color);
+    ctx.imageSmoothingEnabled = !poop || !!(AB.hd && AB.hd.active());
+    G.frame(ctx, poop ? 'poopbomb' : base[0], poop ? 0 : base[1], 0, 0, poop ? -1 : color);
     // the dud's "DUD!" frame: the lettering of the CD's frame (font1's letters, 7 px tall, outlined)
     if (s.ani === 'duds' && s.states[i][0] === 0) {
       ctx.translate(0, -20); ctx.scale(0.75, 7 / 12); ctx.translate(0, -1);
@@ -169,7 +170,7 @@
           const weight = 1 - (g.tick - b.dropTick) / 18;
           x += (sx - wx) * weight; y += (sy - wy) * weight;
         }
-        drawBomb(ctx, seq, b.anim, x, y, b.color);
+        drawBomb(ctx, seq, b.anim, x, y, b.color, b.poop);
       } });
     }
     // campaign ghosts and rovers (ALIENS1.ANI)
@@ -321,7 +322,7 @@
   }
 
   function drawHeldBomb(ctx, b, x, yBottom) {
-    drawBomb(ctx, bombSeq(b), b.anim, x, yBottom, b.color);
+    drawBomb(ctx, bombSeq(b), b.anim, x, yBottom, b.color, b.poop);
   }
 
   // ---- top status bar: per-player score/kills (VALUELST 113-119), timer at #110/#111 ----

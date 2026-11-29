@@ -1,0 +1,23 @@
+[
+  {
+    "mode": "default",
+    "file": "poop-bomb-default-v1.png",
+    "width": 1254,
+    "height": 1254,
+    "transparentBackground": true
+  },
+  {
+    "mode": "hd",
+    "file": "poop-bomb-hd-v1.png",
+    "width": 1254,
+    "height": 1254,
+    "transparentBackground": true
+  },
+  {
+    "mode": "8bit",
+    "file": "poop-bomb-8bit-v2.png",
+    "width": 1254,
+    "height": 1254,
+    "transparentBackground": true
+  }
+]

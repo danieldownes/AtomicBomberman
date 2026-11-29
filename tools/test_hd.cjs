@@ -37,7 +37,7 @@ async function environment(protocol = 'http:') {
   c.document.head = c.document.body;
   Object.defineProperty(c, 'AB_PIXELS', { get: () => c.window.AB_PIXELS });
   vm.createContext(c);
-  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','data/badbomber.js','js/core.js','js/hd.js','js/gfx.js','js/victory.js','js/tilesets.js','js/game.js','js/badbomber.js','js/ai.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
+  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','data/badbomber.js','data/poopbombs.js','js/core.js','js/hd.js','js/gfx.js','js/victory.js','js/tilesets.js','js/game.js','js/badbomber.js','js/ai.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
   const A = c.window.AB;
   A.audio = { setVolumes() {}, music() {}, play() {}, playRange() {}, PRESET_LABEL:{extended:'Extended'} };
   A.input = { layouts:[],takePresses:()=>[] };

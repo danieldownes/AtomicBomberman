@@ -73,6 +73,15 @@ moving, stopping at the end of a list (a single press goes round from the last i
 first). The long lists (Options, Schemes, Sounds & Voices, Gameplay Music, the manual) also take
 PgUp/PgDn and Home/End, glide as they scroll, and show a scrollbar when they don't fit.
 
+### CRACKPOOPS bombs
+
+Bombs laid while the fast, continuous-bomb-laying disease (`CRACKPOOPS`) is active use
+poop-styled artwork in Default, HD and 8-bit graphics. Each bomb keeps its appearance
+after the disease ends, including when picked up, kicked or thrown. Ordinary `POOPS`
+uses the usual bomb art. Fuse, range, damage and special bomb rules are unchanged.
+HD uses higher-resolution artwork at the same logical size, fitting within one grid cell
+even when the game is displayed at 4K.
+
 ## Bad Bomber
 
 Local Play > Arena & Match > **Bad Bomber** and the network host's **Match settings**

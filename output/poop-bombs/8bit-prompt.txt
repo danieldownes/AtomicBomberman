@@ -1,0 +1,8 @@
+Use case: style-transfer.
+Asset type: one transparent game sprite, 8-bit graphics mode for this Atomic Bomberman project.
+Input image 1: the ACTUAL current 8-bit bomb; use its chunky coarse square pixels, simple silhouette, limited palette and pale bent fuse as the style reference.
+Input image 2: the generated original-mode poop bomb; use its squat brown coiled form and curled tip as the character of the design, simplifying aggressively into the 8-bit style.
+Primary request: make an 8-bit poop-styled bomb with three clearly readable brown coils, a curled tip and a short light tan burning fuse. Keep the fuse bent and simple like the 8-bit reference, at the upper right for compatibility with that mode's existing fuse silhouette. This is a live bomb sprite with a humorous poop body.
+Style: authentic very-low-resolution pixel art at roughly 16x20 occupied logical pixels, enlarged with perfectly hard nearest-neighbour square pixels; single consistent coarse pixel grid. Maximum 6-8 opaque colours total: near-black outline, three or four browns, tan fuse and yellow-white spark. Simple upper-left highlight. No gradients, smoothing, antialiasing, texture, 3D rendering or tiny high-resolution details.
+Composition: one full sprite only in the same approximate bottom-centred footprint as the reference, complete fuse visible, large transparent margins.
+Constraints: genuine transparent alpha outside the pixel sprite. No labels, border, grid, face, eyes, mouth, emoji styling, flies, stink marks, scenery or ground shadow. No solid black background. Natural brown body.

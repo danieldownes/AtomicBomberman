@@ -102,6 +102,7 @@ function run(o) {
       [[2,1],[2,2],[12,9]].forEach(([x,y],i)=>{g.players[i].x=AB.cellCenterX(x);g.players[i].y=AB.cellCenterY(y);});
       g.killPlayer(g.players[0], -1, true);
     }
+    if (o.crackPoops) for (const p of g.players) { p.dis[AB.DIS.CRACKPOOPS] = true; p.disT = 900; }
     return g;
   };
   // (as js/netscreens.js makeSession)
@@ -237,6 +238,7 @@ const ALL = ['easy', 'medium', 'original', 'hard', 'dangerous'];
 const SCHEMES = ['basic', 'airchaos', 'confused', 'pingpong', 'bman93', 'neil', 'obstacle', 'chicane'];
 const BASE = { humans: [1, 1, 1], ais: ALL, frames: 4000, oneway: 9, jitter: 4, loss: 0.05, spikes: 0.002, spikeLen: 40, spikeExtra: 25, delay: 2, maxRollback: 20 };
 const SCENARIOS = {
+  poop:     ['CRACKPOOPS bomb appearance persists through multiplayer rollback and loss', r => ({ crackPoops: true, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
   cartRevive: ['scripted cart throw, kill and Super re-entry with 600 ms ping and packet loss', r => ({ badBomber: 2, scriptedCart: true, humans: [1,1,1], ais: [], oneway:18, jitter:8, delay:4, maxRollback:30, frames:1500 })],
   carts:    ['human revenge carts, packet loss and 600 ms ping', r => ({ badBomber: 1, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
   super:    ['Super human carts, mixed teams and a leaver becoming AI', r => ({ badBomber: 2, humans: [2, 2, 1], ais: ['hard', 'dangerous', 'original'], teams: [0, 0, 1, 1, 0, 1, 0, 1], drop: { c: 2, at: 500, notice: 40 } })],

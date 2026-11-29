@@ -205,6 +205,13 @@ To test the computer players:
 
 To test network play:
 
+* `node tools/build_poop_bombs.cjs` (`sharp`) packs the reviewed poop-bomb images into
+  Default/HD/8-bit runtime sprites at fixed logical grid sizes. Sources and prompts
+  are kept in `output/poop-bombs/`.
+* `node tools/test_poop_bombs.cjs` (`@napi-rs/canvas` and `sharp`) checks CRACKPOOPS-only
+  placement, persistent appearance through cure/pickup/throws, bomb rules and rollback,
+  all three graphics modes and HD sprite size against the grid at a 4K viewport.
+  Rendered captures and results are in `output/poop-bombs/qa/`.
 * `node tools/test_bad_bomber.cjs` checks human-only carts, movement, throws, Super revival,
   attribution, immunity, round endings and save/restore determinism without packages.
 * `node tools/test_bad_bomber_gfx.cjs` uses `@napi-rs/canvas` and `sharp` to check all sixteen
