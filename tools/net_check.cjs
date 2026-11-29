@@ -92,11 +92,11 @@ function run(o) {
     for (let k = 0; k < o.humans[c]; k++) { slotsOf[c].push(players.length); players.push({ slot: players.length, color: players.length, ai: false, name: `C${c}P${k}` }); }
   }
   for (const lv of o.ais) players.push({ slot: players.length, color: players.length, ai: true, aiLevel: lv, name: 'AI ' + lv });
-  for (const p of players) { p.team = o.teams ? o.teams[p.slot] : 0; p.bonus = o.bonus && o.bonus.slot === p.slot ? o.bonus.pw : -1; }
+  for (const p of players) p.team = o.teams ? o.teams[p.slot] : 0;
   // (as js/netplay.js makeRound and js/screens.js build a network round)
   const mkGame = (AB) => {
-    const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams, badBomber: o.badBomber || 0 });
-    const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p)), match: {} });
+    const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams, badBomber: o.badBomber || 0, goldBomberman: !!o.bonus });
+    const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p, { bonus: AB.goldBonus(p, o.bonus, S) })), match: {} });
     if (o.scriptedCart) {
       g.tiles.fill(0); g.items.fill(-1); g.hidden.fill(-1); g.extras.fill(null);
       [[2,1],[2,2],[12,9]].forEach(([x,y],i)=>{g.players[i].x=AB.cellCenterX(x);g.players[i].y=AB.cellCenterY(y);});
@@ -238,6 +238,7 @@ const ALL = ['easy', 'medium', 'original', 'hard', 'dangerous'];
 const SCHEMES = ['basic', 'airchaos', 'confused', 'pingpong', 'bman93', 'neil', 'obstacle', 'chicane'];
 const BASE = { humans: [1, 1, 1], ais: ALL, frames: 4000, oneway: 9, jitter: 4, loss: 0.05, spikes: 0.002, spikeLen: 40, spikeExtra: 25, delay: 2, maxRollback: 20 };
 const SCENARIOS = {
+  goldTeam: ['whole-team Gold Bomberman prize under latency, loss, rollback and disconnects', r => ({ teams:[0,0,0,1,1,1,1,1], bonus:{slot:0,team:0,pw:[3,5,8,9,10,2,11,12][r%8]}, oneway:18,jitter:8,delay:4,maxRollback:30,drop:{c:1,at:500,notice:35} })],
   poop:     ['CRACKPOOPS bomb appearance persists through multiplayer rollback and loss', r => ({ crackPoops: true, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
   cartRevive: ['scripted cart throw, kill and Super re-entry with 600 ms ping and packet loss', r => ({ badBomber: 2, scriptedCart: true, humans: [1,1,1], ais: [], oneway:18, jitter:8, delay:4, maxRollback:30, frames:1500 })],
   carts:    ['human revenge carts, packet loss and 600 ms ping', r => ({ badBomber: 1, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],

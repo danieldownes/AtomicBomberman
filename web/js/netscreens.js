@@ -47,8 +47,9 @@
     ' - Everyone in the room sees the settings change as the host picks',
     '   them.',
     ' - Gold Bomberman: after the match the host spins the roulette',
-    '   for everyone, and the winner starts the next match with the',
-    '   prize.',
+    '   for everyone. The winning player or every winning team member',
+    '   starts each round of the next match with the prize and gold',
+    '   sparkles at the start of play.',
     '',
     '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
     'During a match',
@@ -213,7 +214,7 @@
     const M = AB.match = first ? { net: true, wins: {}, kills: {}, round: 0, players: [], demo: false } : AB.match;
     NM.takeScore(cfg.score);        // (for a computer that rejoins, or missed the end of the last round)
     M.round = cfg.round; M.S = S; M.over = false; M.soundSeed = cfg.seed;
-    M.bonus = cfg.bonus || null;    // Gold Bomberman: {slot, pw}, with the first round (js/screens.js game)
+    M.bonus = cfg.bonus || null;    // Gold Bomberman: {slot, team?, pw}, repeated in every round config
     AB.audio.forceProfile(cfg.sim.sound || null);       // the host's sounds, the same on every computer
     M.players = cfg.players.map(p => Object.assign({}, p, { control: p.ai ? 'ai' : p.owner === me ? p.control : 'net' }));
     NM.cfg = cfg; NM.session = null; NM.nudges = {};
@@ -309,17 +310,20 @@
     if (winner) { NP.send({ t: 'victory', score: { wins: AB.match.wins, kills: AB.match.kills } }); SC.go('victory', winner); }
     else NM.hostStart(AB.match.round + 1);
   };
-  // gold: the roulette's prize for the winner ({slot, pw}), kept for the next match. It goes by who
-  // the player is (their key), as the next match may put them in another slot.
+  // Remember the winning team, or the individual winner's stable key if slots change next match.
   NM.hostEnd = function (gold) {
     if (!NP.isHost()) return;
     const p = gold && AB.match && AB.match.players.find(q => q.slot === gold.slot);
-    if (NP.room) NP.room.gold = p && p.key ? { key: p.key, pw: gold.pw } : null;
+    if (NP.room) {
+      NP.room.gold = gold && gold.team !== undefined ? { team: gold.team, key: p && p.key, pw: gold.pw }
+        : p && p.key ? { key: p.key, pw: gold.pw } : null;
+      NP.room.matchGold = null;
+    }
     NP.send({ t: 'end' }); NM.reset(); if (NP.room) NP.room.inGame = false; NP.setState('waiting'); SC.go('room');
   };
   // the host's spin of the Gold Bomberman wheel: the winner's slot, the prize (an index into the
   // wheel) and how fast it starts. Every computer's wheel then stops on the same prize.
-  NM.validSpin = (s) => !!s && Number.isInteger(s.slot) && Number.isInteger(s.r) && s.r >= 0 && s.r < 32 && typeof s.speed === 'number' && s.speed > 0.1 && s.speed < 2;
+  NM.validSpin = (s) => !!s && Number.isInteger(s.slot) && (s.team === undefined || s.team === 0 || s.team === 1) && Number.isInteger(s.r) && s.r >= 0 && s.r < 32 && typeof s.speed === 'number' && s.speed > 0.1 && s.speed < 2;
   NM.quit = function () { NP.leave(); NM.reset(); SC.go('network'); };
   // F10 (pressed twice) in a network round: this computer's players give up the round. It goes out as
   // part of their next input, so every computer drops them at the same tick

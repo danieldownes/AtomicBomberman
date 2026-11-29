@@ -189,7 +189,7 @@
     // players
     for (const p of g.players) {
       if (!p.alive && (p.cart && p.cart.active || !p.dieAnim || deathDone(p))) continue;
-      sprites.push({ y: p.y + (p.tramp ? 30 : 0), fn: () => drawPlayer(ctx, g, p, t) });
+      sprites.push({ y: p.y + (p.tramp ? 30 : 0), fn: () => { drawPlayer(ctx, g, p, t); drawGoldGlitter(ctx, g, p); } });
     }
     sprites.sort((a, b) => a.y - b.y);
     for (const s of sprites) s.fn();
@@ -211,6 +211,21 @@
     if (cartsEnabled(g)) drawCarts(ctx, g, t);
     if (g.hurryShown > 0 && Math.floor(g.hurryShown / 8) % 2 === 0) G.draw(ctx, 'hurry', 0, 320, 260, -1, false);
   };
+
+  function drawGoldGlitter(ctx, g, p) {
+    if (!p.alive || !(p.bonus >= 0) || !g.S.goldBomberman || g.startDelay > 0 || g.camp || g.cfg.match && g.cfg.match.demo) return;
+    const elapsed = Math.max(0, g.tick - (g.S.countdown === true ? 3 * AB.TPS : 0));
+    const duration = AB.val(1010, 5) * AB.TPS, life = G.seqLen('goldman') * AB.TPR;
+    // Reconstruct short-lived particles from the simulation tick, without state or simulation RNG.
+    // Original #1010: spawn for five seconds; zero keeps twinkling for the whole round.
+    for (let spawn = Math.floor(elapsed / 4) * 4; spawn >= 0 && elapsed - spawn < life; spawn -= 4) {
+      if (duration > 0 && spawn >= duration) continue;
+      let h = Math.imul((g.cfg.seed | 0) ^ Math.imul(p.slot + 1, 73856093) ^ spawn, 16777619) >>> 0;
+      const dx = h % 40 - 20; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      const dy = h % 50 - 48 - (p.tramp ? p.tramp.h : 0);
+      G.draw(ctx, 'goldman', Math.floor((elapsed - spawn) / AB.TPR), p.x + dx, p.y + dy, -1, true);
+    }
+  }
 
   function drawCarts(ctx, g, t) {
     for (const p of g.players) {

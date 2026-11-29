@@ -82,6 +82,17 @@ uses the usual bomb art. Fuse, range, damage and special bomb rules are unchange
 HD uses higher-resolution artwork at the same logical size, fitting within one grid cell
 even when the game is displayed at 4K.
 
+## Gold Bomberman
+
+With Gold Bomberman enabled, the previous match's winner spins the roulette. The
+winning player, or every member of the winning team, starts **each round of the next
+match** with its prize. Winning again earns another spin; the award does not accumulate
+across matches. This works in local and network play, including AI teammates.
+
+Recipients glitter with the original `goldman` animation during the first five seconds
+of play in every round, after the countdown. Default, HD and 8-bit graphics use the same
+game-sized effect. It is cosmetic and does not alter the simulation or its random numbers.
+
 ## Bad Bomber
 
 Local Play > Arena & Match > **Bad Bomber** and the network host's **Match settings**
@@ -144,8 +155,8 @@ There is nothing to install or host.
   settings has the arenas, scheme, wins, play time, Gold Bomberman and gameplay options, as in local
   play's Arena & Match. Everyone sees the choices as they change.
 * Up to five computers and ten players can play, as in the original. With Gold Bomberman on, the
-  host spins the roulette for everyone after the match, and the winner starts the next one with
-  the prize.
+  host spins the roulette for everyone after the match. The winning player or whole team starts
+  every round of the next match with the prize.
 * Every computer runs the same simulation, and only key presses are sent. Each computer guesses
   the others' keys until they arrive and corrects itself (rollback), so play stays smooth even at
   a 300-500 ms ping. F9 shows the network figures. If someone leaves, their players carry on as

@@ -787,7 +787,7 @@
       if (arg.scheme) S.scheme = arg.scheme;
       const scheme = window.AB_DATA.schemes[S.scheme] || window.AB_DATA.schemes.basic;
       const seed = net ? net.seed : (Math.random() * 0xffffffff) >>> 0;
-      const players = M.players.map(p => Object.assign({}, p, { bonus: M.bonus && M.bonus.slot === p.slot && M.round === 1 ? M.bonus.pw : -1 }));
+      const players = M.players.map(p => Object.assign({}, p, { bonus: AB.goldBonus(p, M.bonus, S) }));
       if (arg.campaign) S.teamPlay = false;
       this.g = new AB.Game({ settings: S, scheme, level, seed, players, match: M, campaign: arg.campaign || null });
       AB.curGame = this.g;
@@ -1216,7 +1216,7 @@
         if (AB.netplay.isHost() && (isBomb(k) || isBack(k))) {
           if (!MS().goldBomberman) { AB.netmatch.hostEnd(); return; }
           // the host spins the wheel for everyone (js/netscreens.js validSpin)
-          const spin = { slot: this.w.p.slot, r: Math.floor(Math.random() * ROUL.length), speed: 0.55 + Math.random() * 0.2 };
+          const spin = { slot: this.w.p.slot, team: this.w.team, r: Math.floor(Math.random() * ROUL.length), speed: 0.55 + Math.random() * 0.2 };
           AB.netplay.send({ t: 'roulette', spin });
           SC.go('roulette', { spin });
         } else if (isBack(k) && k.pad === undefined) AB.netmatch.quit();
@@ -1257,6 +1257,7 @@
     enter(a) {
       const spin = this.spin = a.spin || null;
       this.slot = spin ? spin.slot : a.w.p.slot;
+      this.team = spin ? spin.team : a.w.team;
       this.speed = spin ? spin.speed : 0.55 + Math.random() * 0.2;
       this.pos = spin ? rouletteStart(spin.r, this.speed) : Math.random() * ROUL.length;
       this.done = false; this.t = 0; this.lastI = -1; this.note = null;
@@ -1267,11 +1268,11 @@
     key(k) {
       if (this.spin) {
         // only the host goes on, back to the room; the prize goes with the winner to the next match
-        if (AB.netplay.isHost()) { if (this.done && (isBomb(k) || isBack(k))) AB.netmatch.hostEnd({ slot: this.slot, pw: ROUL[this.result][1] }); }
+        if (AB.netplay.isHost()) { if (this.done && (isBomb(k) || isBack(k))) AB.netmatch.hostEnd({ slot: this.slot, team: this.team, pw: ROUL[this.result][1] }); }
         else if (isBack(k) && k.pad === undefined) AB.netmatch.quit();
         return;
       }
-      if (this.done && (isOK(k) || isBack(k))) { AB.nextBonus = { slot: this.slot, pw: ROUL[this.result][1] }; AB.match = null; SC.go('players'); }
+      if (this.done && (isOK(k) || isBack(k))) { AB.nextBonus = { slot: this.slot, team: this.team, pw: ROUL[this.result][1] }; AB.match = null; SC.go('players'); }
     },
     tick() {
       this.t++;
@@ -1282,7 +1283,7 @@
         if (this.speed < 0.01) {
           this.done = true; this.result = this.spin ? this.spin.r % ROUL.length : i;
           const pw = ROUL[this.result][1];
-          if (this.spin) this.note = `${pLabel(this.slot)} starts the next match with ${pw === AB.PW.RANDOM ? 'a random power-up' : AB.msg(800 + pw, 'a prize').trim()}.`;
+          if (this.spin) this.note = `${this.team !== undefined ? 'Team ' + (this.team ? 'Red' : 'White') : pLabel(this.slot)} starts every round of the next match with ${pw === AB.PW.RANDOM ? 'a random power-up' : AB.msg(800 + pw, 'a prize').trim()}.`;
           if (pw === AB.PW.CLOG || pw === AB.PW.DISEASE || pw === AB.PW.BADDISEASE) A.play(1320); else A.play(1310);
         }
       }

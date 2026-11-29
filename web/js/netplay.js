@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 4;
+  NP.PROTO = 5;       // Gold Bomberman round configs carry a whole-match player/team award.
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original
@@ -780,13 +780,15 @@
         ? { slot, key: p.key, color: p.color, team: p.team, ai: true, aiLevel: p.aiLevel, name: p.name, owner: null, control: 'ai' }
         : { slot, key: p.key, color: p.color, team: p.team, ai: false, name: p.name, owner: p.owner, control: p.control }));
     }
-    // Gold Bomberman: the last match's winner starts this one with the prize the roulette gave them
-    let bonus = null;
+    // Resolve identity once for this match; keep its player/team prize in every round config.
     if (round === 1) {
-      const p = room.gold && players.find(q => q.key === room.gold.key);
-      if (p) bonus = { slot: p.slot, pw: room.gold.pw };
+      const gold = room.gold, p = gold && players.find(q => q.key === gold.key);
+      room.matchGold = gold && room.teams !== 'off' && gold.team !== undefined
+        ? { slot: p ? p.slot : -1, team: gold.team, pw: gold.pw }
+        : p ? { slot: p.slot, pw: gold.pw } : null;
       room.gold = null;
     }
+    const bonus = room.matchGold || null;
     // input delay from the worst ping: a little delay saves a lot of corrections (js/net.js)
     const pings = room.members.slice(1).map(m => m.ping || 0).sort((a, b) => b - a), maxPing = pings[0] || 0;
     const q = AB.params || new URLSearchParams(location.search);

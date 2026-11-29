@@ -205,6 +205,12 @@ To test the computer players:
 
 To test network play:
 
+* `node tools/test_gold_bomberman.cjs` (`@napi-rs/canvas` and `sharp`) exercises the real
+  local roulette/match flow and network round configurations: whole-team awards, every
+  round, reordered slots, later-round joins, option disabling and clean match resets.
+  It also checks the original glitter animation in all three graphics modes, its timing,
+  deterministic rendering and simulation purity. Captures are under
+  `output/gold-bomberman/qa/`.
 * `node tools/build_poop_bombs.cjs` (`sharp`) packs the reviewed poop-bomb images into
   Default/HD/8-bit runtime sprites at fixed logical grid sizes. Sources and prompts
   are kept in `output/poop-bombs/`.

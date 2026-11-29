@@ -104,6 +104,14 @@ window.AB = window.AB || {};
   AB.DIS_NAMES = ['Molasses', 'Crack', 'Constipation', 'Poops', 'Short Flame', 'Crack Poops', 'Short Fuze',
                   'Swap', 'Reversed Controls', 'Leprosy', 'Invisible', 'Duds'];
 
+  // A roulette prize belongs to the previous match's player or team for the whole next match.
+  AB.goldBonus = (p, bonus, settings) => {
+    if (!settings.goldBomberman || !bonus || !Number.isInteger(bonus.pw) || bonus.pw < 0 || bonus.pw > AB.PW.CLOG) return -1;
+    return settings.teamPlay && bonus.team !== undefined
+      ? (p.team === bonus.team ? bonus.pw : -1)
+      : (p.slot === bonus.slot ? bonus.pw : -1);
+  };
+
   // ---- levels (MESSAGES.TXT 150..160) ----
   // the port adds two arenas after the original eleven: "Classic" (8-bit theme, js/render.js) and
   // "Bedrock" (new terrain textures, js/tilesets.js). Both play like an ordinary arena.
