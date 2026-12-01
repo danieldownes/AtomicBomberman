@@ -24,6 +24,25 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/gold-bomberma
       for(const p of g.players)assert.equal(p.pw[A.PW.KICK]>0,p.team===0,'All winning teammates, including AI, get the prize every round');
     }
     assert.ok(local(1,null).players.every(p=>p.bonus<0),'A fresh match without a roulette result cannot keep an older prize');
+    const base=Array.from(local(1,null).players[0].pw);
+    const localAward=(result,team=0)=>{
+      SC.go('roulette',{w:{p:party.find(p=>p.team===team),team}});
+      const r=SC.current();r.done=true;r.result=result;r.key({code:'Enter'});
+      quiet(()=>A.startMatch());SC.go('game',{level:0});return SC.current().g;
+    };
+    const kickMatch=localAward(3);
+    kickMatch.givePower(kickMatch.players[0],A.PW.FLAME,3,true);
+    const skateMatch=localAward(4);
+    for(const p of skateMatch.players){
+      assert.equal(p.pw[A.PW.KICK],base[A.PW.KICK],'A previous match prize must be replaced');
+      assert.equal(p.pw[A.PW.FLAME],base[A.PW.FLAME],'Collected items cannot carry into a new match');
+      assert.equal(p.pw[A.PW.SKATE],base[A.PW.SKATE]+(p.team===0?1:0));
+    }
+    for(let match=0;match<3;match++)for(const p of localAward(0).players){
+      assert.equal(p.pw[A.PW.BOMB],base[A.PW.BOMB]+(p.team===0?1:0),'Repeated bomb prizes must not accumulate across matches');
+      assert.equal(p.pw[A.PW.SKATE],base[A.PW.SKATE]);
+    }
+    for(const p of localAward(4,1).players)assert.equal(p.pw[A.PW.SKATE],base[A.PW.SKATE]+(p.team===1?1:0),'A new winning team replaces the previous recipients');
     const solo={slot:3,pw:A.PW.SKATE};A.settings.teamPlay=false;
     for(const round of [1,3])assert.deepEqual(Array.from(local(round,solo).players,p=>p.bonus),[-1,-1,-1,A.PW.SKATE]);
     A.settings.goldBomberman=false;assert.ok(local(1,prize).players.every(p=>p.bonus<0));
@@ -54,6 +73,17 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'output/gold-bomberma
     // Winning team members still get their prize if the representative has left the room.
     room.gold={key:'departed:0',team:1,pw:A.PW.FLAME};cfg=NP.makeRound(1);assert.equal(cfg.bonus.team,1);
     assert.equal(A.goldBonus({slot:2,team:1},cfg.bonus,cfg.sim),A.PW.FLAME);
+    quiet(()=>NM.start(cfg));SC.go('game',{net:cfg});
+    for(const p of SC.current().g.players)assert.equal(p.pw[A.PW.KICK],base[A.PW.KICK],'Network prizes from the previous match must be removed');
+    for(let match=0;match<3;match++){
+      const winner=A.match.players.find(p=>p.team===0);
+      quiet(()=>NM.hostEnd({slot:winner.slot,team:0,pw:A.PW.BOMB}));
+      cfg=NP.makeRound(1);quiet(()=>NM.start(cfg));SC.go('game',{net:cfg});
+      for(const p of SC.current().g.players){
+        assert.equal(p.pw[A.PW.BOMB],base[A.PW.BOMB]+(p.team===0?1:0),'Network bomb prizes must not stack over consecutive matches');
+        assert.equal(p.pw[A.PW.FLAME],base[A.PW.FLAME]);
+      }
+    }
     // Single-player rewards follow identity through the same slot reorder and all rounds.
     room.teams='off';room.gold={key:'host:0',pw:A.PW.BOMB};cfg=NP.makeRound(1);assert.equal(cfg.players[cfg.bonus.slot].key,'host:0');
     assert.equal(NP.makeRound(2,cfg.players).bonus.pw,A.PW.BOMB);assert.equal(NP.makeRound(1).bonus,null);
