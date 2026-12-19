@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>TURN connectivity check</title>
+<h1>TURN connectivity check</h1>
+<p>Two local WebRTC peers will exchange a message through the configured relay.</p>
+<button id="run">Test relay</button>
+<pre id="result">Ready</pre>
+<script src="../web/js/netconfig.js"></script>
+<script>
+'use strict';
+const run = document.querySelector('#run'), result = document.querySelector('#result');
+run.onclick = async () => {
+  run.disabled = true;
+  const peers = [], controller = new AbortController();
+  let timer;
+  async function check() {
+    result.textContent = 'Requesting temporary TURN credentials…';
+    const response = await fetch(window.AB_NET_CONFIG.turnCredentialsUrl, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    const { iceServers } = await response.json();
+    if (!iceServers.some(s => [].concat(s.urls).some(u => /^turns?:/.test(u)))) throw Error('Missing TURN URLs');
+    result.textContent = 'Negotiating relay-only WebRTC…';
+    for (let i = 0; i < 2; i++) peers.push(new RTCPeerConnection({ iceServers, iceTransportPolicy: 'relay' }));
+    const [a, b] = peers;
+    const echoed = new Promise((resolve, reject) => {
+      for (const [local, remote] of [[a, b], [b, a]]) {
+        const candidates = [];
+        const add = candidate => remote.addIceCandidate(candidate).catch(reject);
+        local.onicecandidate = e => {
+          if (!e.candidate) return;
+          if (remote.remoteDescription) add(e.candidate);
+          else candidates.push(e.candidate);
+        };
+        remote.onsignalingstatechange = () => {
+          if (remote.remoteDescription) candidates.splice(0).forEach(add);
+        };
+      }
+      b.ondatachannel = ({ channel }) => { channel.onmessage = e => channel.send(e.data); };
+      const channel = a.createDataChannel('test', { ordered: false, maxRetransmits: 0 });
+      channel.onopen = () => channel.send('relay-check');
+      channel.onmessage = e => { if (e.data === 'relay-check') resolve(); };
+    });
+    await a.setLocalDescription(await a.createOffer());
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer());
+    await a.setRemoteDescription(b.localDescription);
+    await echoed;
+    const stats = await a.getStats();
+    const transport = [...stats.values()].find(s => s.type === 'transport' && s.selectedCandidatePairId);
+    const pair = transport && stats.get(transport.selectedCandidatePairId);
+    const sides = pair && [stats.get(pair.localCandidateId), stats.get(pair.remoteCandidateId)];
+    if (!sides || !sides.every(c => c?.candidateType === 'relay')) throw Error('Could not verify relay pair');
+    return 'PASS — relay to relay, message echoed (' + (sides[0].relayProtocol || 'transport unspecified') + ')';
+  }
+  try {
+    const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Timeout')), 25000); });
+    result.textContent = await Promise.race([check(), deadline]);
+  } catch (e) {
+    result.textContent = 'FAIL — ' + (/^(HTTP \d+|Timeout|Missing TURN URLs|Could not verify relay pair)$/.test(e.message) ? e.message : e.name);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+    peers.forEach(pc => pc.close());
+    run.disabled = false;
+  }
+};
+</script>

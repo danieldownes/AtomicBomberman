@@ -220,6 +220,7 @@
     NM.cfg = cfg; NM.session = null; NM.nudges = {};
     for (const m of (NP.room ? NP.room.members : [])) m.ready = false;
     SC.go('glue', { level: cfg.level, scheme: cfg.sim.scheme, net: cfg.round, soundSeed: cfg.seed, then: () => SC.go('game', { net: cfg }) });
+    AB.startNetClock?.();
   };
   // the host's scores so far, with each round and the victory: a computer that never saw the end of a
   // round confirmed (it was still waiting for the last inputs when the host moved on) would be short of it
@@ -230,7 +231,8 @@
   };
   // after a round, until the next one starts, this computer's last inputs go out again (js/net.js resend)
   setInterval(() => { if (NM.session && SC.name() !== 'game') NM.session.resend(); }, 200);
-  // after loading: tell the host; the host starts everyone together once all are loaded (or after 12 s)
+  // The client loading deadline leaves five seconds for the ready message to arrive.
+  NM.loadDeadline = 40000;
   NM.ready = function (round) {
     NM.readyAt = performance.now();
     if (NP.isHost()) { NM.myReady = round; NM.checkGo(); } else NP.send({ t: 'ready', round });
@@ -240,7 +242,7 @@
     const room = NP.room; if (!room || !room.host || !NM.cfg) return;
     const r = NM.cfg.round;
     if (NM.myReady !== r || Math.abs(NM.goRound) === r) return;
-    const all = room.members.slice(1).every(m => m.ready === r);
+    const all = !NM.waitingFor().length;
     if (all || performance.now() - NM.readyAt > 45000) {
       NP.send({ t: 'go', round: r });
       // the 'go' reaches the others about half a ping later: start that much later too
@@ -252,7 +254,7 @@
   // host, while loading: the computers that haven't finished yet
   NM.waitingFor = function () {
     const room = NP.room; if (!room || !room.host || !NM.cfg) return [];
-    return room.members.slice(1).filter(m => m.ready !== NM.cfg.round).map(m => m.name);
+    return room.members.slice(1).filter(m => NM.cfg.computers.includes(m.id) && m.ready !== NM.cfg.round).map(m => m.name);
   };
   setInterval(() => { if (NP.isHost() && NM.cfg && Math.abs(NM.goRound) !== NM.cfg.round) NM.checkGo(); }, 500);
   // host: a computer left mid-round -> from the tick after the last input of it the host has, its players
@@ -274,12 +276,15 @@
   };
   // a game screen asks for its rollback session
   NM.makeSession = function (g, devices, cfg) {
+    NP.beginRound();
+    NM.tickPeak = NM.framePeak = 0;
+    NM.frameGap = 0;
     const me = NP.myId(), comps = cfg.computers, n = comps.length;
     const slotsOf = comps.map(id => cfg.players.map((p, i) => (!p.ai && p.owner === id ? i : -1)).filter(i => i >= 0));
     const s = new AB.net.RollbackSession(g, {
       computers: n, me: Math.max(0, comps.indexOf(me)), slotsOf, inputDelay: cfg.delay, maxRollback: cfg.maxRollback, round: cfg.round,
       readLocal: (i) => { const b = I.read(devices[i]); if (NM.forfeitSlots && NM.forfeitSlots.delete(i)) return b | AB.IN.FORFEIT; return b; },
-      send: (b) => NP.sendGame(b),
+      send: NP.sendGame,
       sendSum: (tick, h) => NP.send({ t: 'ls', r: cfg.round, m: { t: 'sum', tick, h } }),
       // inside the game, at the drop's tick (so a rollback replays it too)
       applyDrop: (game, slots) => {
@@ -376,25 +381,29 @@
   // F9: the network figures, for the overlay on the game screen
   NM.statsLines = function (prev) {
     const s = NM.session; if (!s) return [];
-    const i = s.info(), t = performance.now();
+    const t = performance.now();
+    if (prev && t - prev.t < 1000) return { lines: prev.lines, keep: prev };
+    const i = s.info();
     // per-second figures, worked out once a second
-    const dt = prev && prev.t ? (t - prev.t) / 1000 : 0, fresh = !prev || dt >= 1;
-    const rates = fresh ? (dt ? { rollbacks: ((i.rollbacks - prev.i.rollbacks) / dt).toFixed(1), packets: ((i.packets - prev.i.packets) / dt).toFixed(0) } : {}) : prev.rates;
+    const dt = prev ? (t - prev.t) / 1000 : 0;
+    const rates = dt ? { rollbacks: ((i.rollbacks - prev.i.rollbacks) / dt).toFixed(1), packets: ((i.packets - prev.i.packets) / dt).toFixed(0) } : {};
     const rate = (k) => (rates[k] !== undefined ? rates[k] : '-');
     const lines = [
       `input delay ${i.delay} ticks (${Math.round(i.delay * 1000 / AB.TPS)} ms)   rollback limit ${i.maxRoll}`,
       `confirmed ${i.behind} ticks behind   time offset ${i.offset.toFixed(1)}`,
       `rollbacks ${rate('rollbacks')}/s  depth ${i.lastDepth} (max ${i.maxDepth})`,
       `stalls ${i.stalls}  waits ${i.waits}  catch-ups ${i.catchups}  packets ${rate('packets')}/s`,
+      `local frame gap ${Math.round(NM.frameGap)} ms   max ${Math.round(NM.framePeak)} ms   loop max ${Math.round(NM.tickPeak)} ms`,
     ];
+    const ms = n => n == null ? '-' : Math.round(n);
     for (const l of NP.links()) {
       const r = NP.routeOf(l.conn);
-      const ping = l.ping ? Math.round(l.ping) + ' ms' : r && r.rtt ? Math.round(r.rtt) + ' ms' : '';
-      lines.push(`${l.name}: ${ping}  ${l.via}${r && r.route ? ' (' + r.route + ')' : ''}`);
+      lines.push(`${fit(l.name, 90, 'font0')}  ${l.via} ${r?.route || ''}  game ${ms(l.ping)} ms  control ${ms(l.control || null)} ms`);
+      lines.push(`  input gap p95/max ${ms(l.gap)}/${ms(l.peak)} ms  age ${ms(l.age)} ms  queue ${l.queued} B`);
     }
     { const V = AB.voice; lines.push(`voice: ${!V.active() ? 'off' : (MIC_TEXT[V.mic] || V.mic) + (V.muted ? ', muted' : '') + ', hearing ' + V.remoteIds().filter(id => V.remoteState(id) === 'connected').length}${AB.audio.echoSafe() ? ', game sounds kept out' : ''}`); }
     if (NP.netsim) lines.push(`netsim: ${NP.netsim.oneway}+${NP.netsim.jitter} ms, ${Math.round(NP.netsim.loss * 100)}% loss`);
-    return { lines, keep: fresh ? { t, i, rates } : prev };
+    return { lines, keep: { t, i, lines } };
   };
   // a round is being played right now (inputs flow): only then does silence from a computer mean it's gone
   NM.roundLive = () => !!NM.session && SC.name() === 'game';

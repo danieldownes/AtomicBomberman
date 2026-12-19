@@ -9,8 +9,8 @@
 //  - a reliable one (JSON): room state, pings, round start/ready/go, drops, checksums; the host relays it,
 //  - a game channel (binary, unordered, never resent: a late input is worthless, and every packet
 //    repeats what the others haven't confirmed yet) carrying the inputs of js/net.js. Members also open
-//    game channels to each other (mesh), so their inputs don't take the detour through the host; until
-//    one is open, or if it can't be, the host passes the packets on.
+//    game channels to each other (mesh). The host forwards packets until the receiver confirms that
+//    fresh direct inputs are arriving, and resumes if a channel goes quiet.
 //
 // ?netsim=oneway,jitter,loss  (ms, ms, 0..1) delays incoming messages, to try bad connections locally.
 //
@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 5;       // Gold Bomberman round configs carry a whole-match player/team award.
+  NP.PROTO = 6;       // Directional receipt reports and game-channel probes.
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original
@@ -58,7 +58,8 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       const list = Array.isArray(j) ? j : j.iceServers;
-      if (!Array.isArray(list) || !list.length) throw new Error('no servers');
+      if (!Array.isArray(list) || !list.some(s => s.username && s.credential &&
+          [].concat(s.urls || []).some(u => /^turns?:/.test(u)))) throw new Error('no TURN servers');
       return list;
     } finally { clearTimeout(to); }
   }
@@ -158,7 +159,8 @@
     // reuse the lobby's connection only if it is still really connected to the matchmaking server
     if (L.status === 'online' && L.peer && !L.peer.destroyed && !L.peer.disconnected) { NP.refreshIce(); startProbing(); return; }
     L.status = 'connecting'; L.error = '';
-    try { await NP.loadLib(); await NP.refreshIce(); } catch (e) { L.status = 'error'; L.error = e.message; return; }
+    const loaded = !!libP;
+    try { await NP.loadLib(); if (loaded) await NP.refreshIce(); } catch (e) { L.status = 'error'; L.error = e.message; return; }
     closePeer(L.peer);
     const peer = L.peer = makePeer();
     peer.on('open', () => { if (L.peer !== peer) return; L.status = 'online'; for (const r of L.rooms) { r.t = 0; } startProbing(); });
@@ -441,7 +443,7 @@
         if (reason) { c.send({ t: 'reject', reason }); setTimeout(() => c.close(), 500); return; }
         member = { id: back ? back.id : 'p' + Math.random().toString(36).slice(2, 8), name: String(m.name || 'Bomberman').slice(0, 20), cid: m.cid ? String(m.cid) : null,
                    players: (m.players || []).slice(0, 4).map(p => ({ name: String(p.name).slice(0, 20), control: String(p.control), color: AB.clamp(p.color | 0, 0, 9) })),
-                   ping: 0, conn: c, lastSeen: now(), ready: false, peer: typeof m.peer === 'string' ? m.peer : null, game: null, direct: new Set() };
+                   ping: 0, conn: c, lastSeen: now(), ready: false, peer: typeof m.peer === 'string' ? m.peer : null, game: null };
         room.members.push(member);
         if (back) {
           // same id as before, so it gets its old players (and their scores) back at the next round
@@ -460,8 +462,8 @@
       member.lastSeen = now();
       if (m.t === 'pong') { const rtt = now() - m.ts; member.ping = member.ping ? member.ping * 0.7 + rtt * 0.3 : rtt; }
       else if (m.t === 'ls') { hostBroadcast(room, m, member); emit({ t: 'ls', r: m.r, m: m.m }); }
-      else if (m.t === 'g') { const b = toBytes(m.d); if (b) hostGamePacket(room, member, b); }      // (no game channel yet)
-      else if (m.t === 'mesh') { member.direct = new Set(Array.isArray(m.ids) ? m.ids : []); }
+      else if (m.t === 'g') { const b = toBytes(m.d); if (b) hostGamePacket(room, member, b); }
+      else if (m.t === 'paths') receivePaths(member, m);
       else if (m.t === 'players' && Array.isArray(m.players)) {
         // new names / colours for the same players (how many, and their controls, stay as they joined)
         member.name = String(m.name || member.name).slice(0, 20);
@@ -489,10 +491,11 @@
       if (!member || NP.room !== room) { try { c.close(); } catch (e) {} return; }
       if (member.game && member.game !== c) try { member.game.close(); } catch (e) {}
       member.game = c;
+      probeGame(c);
     });
     c.on('data', recv((d) => {
       const member = room.members.find(m => m.id === id), b = toBytes(d);
-      if (member && b) hostGamePacket(room, member, b);
+      if (member && member.game === c && b && gameData(c, b)) hostGamePacket(room, member, b);
     }, true));
     c.on('close', () => { const member = room.members.find(m => m.id === id); if (member && member.game === c) member.game = null; });
     c.on('error', () => {});
@@ -503,17 +506,91 @@
     if (AB.netmatch) AB.netmatch.onGamePacket(b);
     let fwd = null;
     for (const m of room.members) {
-      if (m === member || m.id === 'host' || member.direct.has(m.id) || m.direct.has(member.id)) continue;
+      if (m === member || m.id === 'host' || (b[0] !== 3 && receiving(m, member.id, b[1]))) continue;
       if (!fwd) { fwd = b.slice(); if (fwd[0] !== 3) fwd[0] = 2; }      // (a resend stays one)
       sendGameTo(m, fwd);
     }
   }
-  // host -> member: over the game channel, or the reliable connection while it isn't open
-  function sendGameTo(m, b) {
-    try {
-      if (m.game && m.game.open) m.game.send(b);
-      else if (m.conn && m.conn.open) m.conn.send({ t: 'g', d: Array.from(b) });
+  // A connection can remain open while UDP traffic stops in just one direction.
+  // Only the receiving end can tell us that direct game inputs are arriving.
+  const FRESH_MS = 125, REPORT_MS = 500, EXPIRE_MS = 1500;
+  const queueBytes = c => c && c.dataChannel ? c.dataChannel.bufferedAmount || 0 : 0;
+  function sendRaw(c, bytes) {
+    // Every packet includes unacknowledged inputs. Avoid queuing stale copies.
+    if (!c || !c.open || queueBytes(c) > 4096) return false;
+    try { c.send(bytes); return true; } catch (e) { return false; }
+  }
+  function probeGame(c) {
+    if (!c || !c.open) return;
+    const ping = new Uint8Array(5);
+    ping[0] = 4;
+    new DataView(ping.buffer).setUint32(1, Math.floor(now()));
+    sendRaw(c, ping);
+  }
+  function gameData(c, b) {
+    if (b.length === 5) {
+      if (b[0] === 4) { const echo = b.slice(); echo[0] = 5; sendRaw(c, echo); }
+      else if (b[0] === 5) {
+        const rtt = (Math.floor(now()) - new DataView(b.buffer, b.byteOffset, 5).getUint32(1)) >>> 0;
+        if (rtt < 5000) {
+          c.gamePing = c.gamePing === undefined ? rtt : 0.75 * c.gamePing + 0.25 * rtt;
+          c.pingAt = now();
+        }
+      }
+      return false;
+    }
+    if (b.length < 8 || (b[0] !== 1 && b[0] !== 2 && b[0] !== 3)) return false;
+    const round = AB.netmatch?.session?.round;
+    if (round !== undefined && b[1] !== round) return false;
+    // Forwarded packets and reliable backups must never renew the direct path.
+    if (b[0] === 1) {
+      const t = now(), tick = new DataView(b.buffer, b.byteOffset, 8).getUint32(4);
+      let f = c.flow;
+      if (!f || f.round !== b[1]) f = c.flow = { round: b[1], run: 0, tick: -1, gaps: [], peak: 0 };
+      if (tick > f.tick) {
+        const gap = t - f.at;
+        if (f.at !== undefined) {
+          if (f.gaps.length >= 120) f.gaps.shift();
+          f.gaps.push(gap);
+          f.peak = Math.max(f.peak, gap);
+        }
+        f.run = gap <= FRESH_MS ? f.run + 1 : 1;
+        f.tick = tick; f.at = t;
+      }
+    }
+    return true;
+  }
+  const flowing = (c, round, t) => c && c.open && c.flow && c.flow.round === round &&
+    c.flow.run >= 3 && t - c.flow.at <= FRESH_MS;
+  function receivePaths(link, m) {
+    if (!Array.isArray(m.ids)) return;
+    link.paths = { round: m.r, ids: new Set(m.ids.slice(0, NP.MAX_COMPUTERS)), at: now() };
+  }
+  function receiving(link, id, round) {
+    const p = link.paths;
+    return p && p.round === round && now() - p.at < EXPIRE_MS && p.ids.has(id);
+  }
+  function reportPaths(link, round, id, mesh) {
+    const t = now(), ids = [];
+    if (flowing(link.game, round, t)) ids.push(id);
+    if (mesh) for (const l of mesh.values()) if (flowing(l.c, round, t)) ids.push(l.id);
+    const key = round + '/' + ids.join('/');
+    if (link.reportKey === key && t - link.reportAt < REPORT_MS) return;
+    if (link.conn && link.conn.open) try {
+      link.conn.send({ t: 'paths', r: round, ids });
+      link.reportKey = key; link.reportAt = t;
     } catch (e) {}
+  }
+  // Always keep probing the fast path. Until the other end confirms it, also
+  // send at most one reliable copy per source per 50 ms. Resends always pass.
+  function sendGameTo(link, b, sender = 'host') {
+    const sent = sendRaw(link.game, b);
+    if (sent && b[0] !== 3 && receiving(link, sender, b[1])) return;
+    const c = link.conn, t = now(), last = link.backupAt || (link.backupAt = []);
+    if (!c || !c.open || queueBytes(c) > 8192 || (b[0] !== 3 && t - last[b[2]] < 50)) return;
+    const data = Array.from(b);
+    if (data[0] === 1 && sent) data[0] = 2;
+    try { c.send({ t: 'g', d: data }); last[b[2]] = t; } catch (e) {}
   }
   function hostRemove(room, member, why) {
     if (!room.members.includes(member)) return;
@@ -533,6 +610,7 @@
       if (NP.room !== room) return;
       const t = now();
       for (const m of room.members.slice(1)) {
+        probeGame(m.game);
         if (m.conn && m.conn.open) try { m.conn.send({ t: 'ping', ts: t }); } catch (e) {}
         // gone quiet: no answer for 8 s, or no game input for 20 s while a round is running (between
         // rounds, on the results screen, nobody sends input, so only the pings count there)
@@ -561,6 +639,7 @@
         if (m.t === 'welcome') { clearTimeout(to); done = true; room.connecting = false; room.me = m.id; room.rejoin = !!m.rejoin; room.say(m.rejoin ? 'Back in room ' + n + ': you play again from the next round.' : 'Joined room ' + n + '.'); startMemberTimer(room); openHostGame(room); AB.voice.start(); voiceTip(room); res(room); return; }
         if (m.t === 'room') { room.info = m.info; room.state = m.info.state; room.members = m.info.members; room.ais = m.info.ais; room.aiLevel = m.info.aiLevel || 'hard'; room.teams = m.info.teams || 'off'; emit({ t: 'room' }); updateMesh(room); syncVoice(); return; }
         if (m.t === 'ping') { c.send({ t: 'pong', ts: m.ts }); return; }
+        if (m.t === 'paths') { receivePaths(room, m); return; }
         if (m.t === 'talk') { AB.voice.setTalking(m.id, !!m.on); return; }
         if (m.t === 'g') { const b = toBytes(m.d); if (b && AB.netmatch) AB.netmatch.onGamePacket(b); return; }
         if (m.t === 'ls') { emit({ t: 'ls', r: m.r, m: m.m }); return; }
@@ -575,7 +654,8 @@
     if (NP.room !== room || !L.peer || L.peer.destroyed) return;
     const c = L.peer.connect(NP.roomPeerId(room.n), GAME_OPTS({ id: room.me }));
     room.game = c;
-    c.on('data', recv((d) => { const b = toBytes(d); if (b && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
+    c.on('open', () => probeGame(c));
+    c.on('data', recv((d) => { const b = toBytes(d); if (room.game === c && b && gameData(c, b) && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
     const retry = () => { if (room.game === c) room.game = null; if (NP.room === room && !room.closing) setTimeout(() => { if (NP.room === room && !room.game) openHostGame(room); }, 3000); };
     c.on('close', retry); c.on('error', () => {});
     setTimeout(() => { if (room.game === c && !c.open) { try { c.close(); } catch (e) {} retry(); } }, 15000);
@@ -589,7 +669,7 @@
     list.forEach((m, j) => {
       if (j <= i || m.id === 'host' || !m.peer || room.links.has(m.id) || !L.peer || L.peer.destroyed) return;
       const last = (room.meshTried = room.meshTried || {})[m.id] || 0;
-      if (now() - last < 10000) return;
+      if (last && now() - last < 10000) return;
       room.meshTried[m.id] = now();
       addLink(room, m.id, L.peer.connect(m.peer, GAME_OPTS({ id: room.me, room: room.n })));
     });
@@ -600,9 +680,9 @@
     if (old && old.c !== c) try { old.c.close(); } catch (e) {}
     const l = { c, id };
     room.links.set(id, l);
-    c.on('open', () => reportMesh(room));
-    c.on('data', recv((d) => { const b = toBytes(d); if (b && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
-    c.on('close', () => { if (room.links.get(id) === l) { room.links.delete(id); reportMesh(room); } });
+    c.on('open', () => probeGame(c));
+    c.on('data', recv((d) => { const b = toBytes(d); if (room.links.get(id) === l && b && gameData(c, b) && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
+    c.on('close', () => { if (room.links.get(id) === l) room.links.delete(id); });
     c.on('error', () => {});
     setTimeout(() => { if (room.links.get(id) === l && !c.open) { try { c.close(); } catch (e) {} } }, 15000);
   }
@@ -611,11 +691,6 @@
     const md = c.metadata || {}, room = NP.room;
     if (md.role !== 'game' || !room || room.host || md.room !== room.n || !(room.members || []).some(m => m.id === md.id)) { setTimeout(() => { try { c.close(); } catch (e) {} }, 100); return; }
     addLink(room, md.id, c);
-  }
-  function reportMesh(room) {
-    if (NP.room !== room || !room.conn || !room.conn.open) return;
-    const ids = [...(room.links || new Map()).values()].filter(l => l.c.open).map(l => l.id);
-    try { room.conn.send({ t: 'mesh', ids }); } catch (e) {}
   }
   function closeGameLinks(room) {
     room.closing = true;
@@ -628,6 +703,8 @@
     room.lastSeen = now();
     roomTimer = setInterval(() => {
       if (NP.room !== room) return;
+      probeGame(room.game);
+      if (room.links) for (const l of room.links.values()) probeGame(l.c);
       if (now() - room.lastSeen > 9000) { try { room.conn.close(); } catch (e) {} NP.room = null; emit({ t: 'hostLost' }); }
     }, 1000);
   }
@@ -707,24 +784,50 @@
     if (room.host) hostBroadcast(room, msg);
     else if (room.conn && room.conn.open) try { room.conn.send(msg); } catch (e) {}
   };
-  // an input packet (js/net.js) to every other computer: direct where there is a link, else via the host
+  NP.beginRound = function () {
+    const room = NP.room; if (!room) return;
+    for (const link of room.host ? room.members.slice(1) : [room]) {
+      link.paths = link.reportKey = link.backupAt = null;
+      if (link.game) link.game.flow = null;
+    }
+    if (room.links) for (const l of room.links.values()) l.c.flow = null;
+  };
+  // Reports travel over the independent control connection, including during stalls.
   NP.sendGame = function (b) {
     const room = NP.room; if (!room) return;
-    if (room.host) { for (const m of room.members) if (m.id !== 'host') sendGameTo(m, b); return; }
-    try {
-      if (room.game && room.game.open) room.game.send(b);
-      else if (room.conn && room.conn.open) room.conn.send({ t: 'g', d: Array.from(b) });
-    } catch (e) {}
-    for (const l of (room.links || new Map()).values()) if (l.c.open) try { l.c.send(b); } catch (e) {}
+    if (room.host) {
+      for (const m of room.members) if (m.id !== 'host') {
+        if (b[0] === 1) reportPaths(m, b[1], m.id);
+        sendGameTo(m, b);
+      }
+      return;
+    }
+    if (b[0] === 1) reportPaths(room, b[1], 'host', room.links);
+    sendGameTo(room, b, room.me);
+    if (room.links) for (const l of room.links.values()) sendRaw(l.c, b);
   };
   // for the F9 overlay: how this computer reaches each of the others
   NP.links = function () {
     const room = NP.room; if (!room) return [];
-    if (room.host) return room.members.slice(1).map(m => ({ name: m.name, ping: m.ping, conn: m.game && m.game.open ? m.game : null, via: m.game && m.game.open ? 'game channel' : 'reliable' }));
-    const out = [{ name: 'host', ping: (room.members.find(m => m.id === room.me) || {}).ping, conn: room.game && room.game.open ? room.game : null, via: room.game && room.game.open ? 'game channel' : 'reliable' }];
-    for (const m of room.members) if (m.id !== 'host' && m.id !== room.me) { const l = room.links && room.links.get(m.id); out.push({ name: m.name, conn: l && l.c.open ? l.c : null, via: l && l.c.open ? 'direct' : 'via host' }); }
-    return out;
+    const t = now(), round = AB.netmatch?.session?.round;
+    return room.members.filter(m => m.id !== room.me).map(m => {
+      const mesh = !room.host && m.id !== 'host', link = room.host ? m : room;
+      const game = mesh ? room.links?.get(m.id)?.c : link.game;
+      const live = flowing(game, round, t), backup = !mesh && !receiving(link, room.me, round);
+      const via = mesh ? (live ? 'peer' : 'via host') : !live ? 'reliable' : backup ? 'backup' : 'game';
+      const conn = live ? game : mesh ? room.game : link.conn;
+      const control = room.host ? m.ping : mesh ? null : room.members.find(p => p.id === room.me)?.ping;
+      return { name: m.name, via, conn, control, ping: gamePing(game), queued: queueBytes(game) + queueBytes(mesh ? null : link.conn),
+        gap: gap95(game), peak: game?.flow?.peak, age: game?.flow ? t - game.flow.at : null };
+    });
   };
+  const gamePing = c => c?.open && now() - c.pingAt < 4000 ? c.gamePing : null;
+  function gap95(c) {
+    const gaps = c?.flow?.gaps;
+    if (!gaps?.length) return null;
+    const sorted = gaps.slice().sort((a, b) => a - b);
+    return sorted[Math.ceil(sorted.length * 0.95) - 1];
+  }
   // whether a connection goes through the TURN relay (asks the browser; cached on the connection)
   NP.routeOf = function (conn) {
     if (!conn || !conn.peerConnection) return null;
@@ -735,7 +838,8 @@
         st.forEach((r) => { by[r.id] = r; if (r.type === 'transport' && r.selectedCandidatePairId) pair = r.selectedCandidatePairId; });
         if (!pair) st.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r.id; });
         const p = by[pair], loc = p && by[p.localCandidateId], rem = p && by[p.remoteCandidateId];
-        conn._abRoute = loc ? ((loc.candidateType === 'relay' || (rem && rem.candidateType === 'relay')) ? 'relay' : loc.candidateType === 'host' ? 'local' : 'direct') : null;
+        const relay = loc?.candidateType === 'relay' || rem?.candidateType === 'relay';
+        conn._abRoute = loc ? (relay ? 'relay' + (loc.relayProtocol ? '/' + loc.relayProtocol : '') : 'direct') : null;
         conn._abRtt = p && p.currentRoundTripTime ? p.currentRoundTripTime * 1000 : null;
       }).catch(() => {});
     }
@@ -790,9 +894,13 @@
     }
     const bonus = room.matchGold || null;
     // input delay from the worst ping: a little delay saves a lot of corrections (js/net.js)
-    const pings = room.members.slice(1).map(m => m.ping || 0).sort((a, b) => b - a), maxPing = pings[0] || 0;
+    // Prefer the game channel's echo. On a fast start, allow two ticks until we have a sample.
+    const guests = room.members.slice(1);
+    const pings = guests.map(m => gamePing(m.game) ?? (m.ping || 100)).sort((a, b) => b - a), maxPing = pings[0] || 0;
+    const variable = guests.some(m => m.game?.flow?.gaps.length >= 30 && gap95(m.game) > 32);
     const q = AB.params || new URLSearchParams(location.search);
-    const delay = q.get('netdelay') ? AB.clamp(+q.get('netdelay') | 0, 0, 10) : maxPing < 80 ? 1 : maxPing < 200 ? 2 : maxPing < 350 ? 3 : 4;
+    const base = maxPing < 80 ? 1 : maxPing < 200 ? 2 : maxPing < 350 ? 3 : 4;
+    const delay = q.get('netdelay') ? AB.clamp(+q.get('netdelay') | 0, 0, 10) : Math.min(4, base + (variable ? 1 : 0));
     // how far the game may run on guesses: the slowest path (member to member through the host, at worst)
     const worstOneWay = (pings.length > 1 ? (pings[0] + pings[1]) / 2 : maxPing / 2);
     const maxRollback = AB.clamp(Math.ceil(worstOneWay / (1000 / AB.TPS)) - delay + 10, 15, 30);

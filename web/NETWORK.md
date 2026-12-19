@@ -72,9 +72,19 @@ needs no server of its own, so it works from GitHub Pages as it is.
   progress keeps its names until it ends. Keyboards and joysticks can only change in the lobby.
 * **Music in the room and on the results** (M there): off, so you can talk, and back on. The game
   itself keeps its music. Personal, remembered.
-* **F9** shows the network figures: input delay, how far behind the confirmed game is, rollbacks
-  per second and how deep they go, stalls, and how this computer reaches each of the others
-  (direct, through the host, or through the TURN relay).
+* **F9** shows input delay, corrections and stalls. Compare the two players' readings during a hitch.
+  * **Game** measures the round trip over the input channel. **Control** measures the separate
+    reliable host connection. A TURN route shows **relay** and the transport when available.
+  * **Input gap p95/max** shows the 95th percentile of the last 120 gaps and the largest gap
+    between advancing direct packets this round. **Age** measures time since the last such
+    packet. A growing send queue means the browser is still sending older traffic.
+  * **Local frame gap** measures drawing. **Loop max** includes the intervening simulation updates.
+    A long frame with a short loop gap means the game kept sending inputs between draws.
+  * **Via host** means another guest's direct inputs have gone quiet. **Reliable** means the
+    incoming game path is unconfirmed. **Backup** means the other end has yet to confirm ours.
+  * With a compulsory VPN, keep it connected and try the regular link first. Compare a second
+    round with everyone using [relay only](https://danieldownes.github.io/AtomicBomberman/web/?ice=relay).
+    Compare stalls and input gaps with the same host. The VPN route still contributes to latency.
 * Between rounds only the host continues to the next round. The others see "Waiting for the
   host...". If they press bomb anyway, they get the original's "not allowed" sound, and the host
   and the rest hear it too, with a "!" marker (and the count) by that computer's players. From the
@@ -86,7 +96,7 @@ needs no server of its own, so it works from GitHub Pages as it is.
   corrects itself when the real ones arrive (see *Rollback* below). Only if a computer's input
   stops arriving altogether (for about a quarter of a second or more) does the game hold and show
   "Waiting for <name>...".
-* Keep the game in the front tab. Browsers throttle background tabs, which holds everyone up.
+* Keep the game in the front tab. Some browsers can suspend a background page entirely.
   A computer that sends no input for 20 seconds during a round is dropped. On the results screen
   between rounds only the pings count, so the host can take as long as it likes.
 
@@ -165,7 +175,7 @@ needs no server of its own, so it works from GitHub Pages as it is.
   public address, so most home connections can link directly.
 * **TURN relay** (optional): some networks can't link directly, so a relay has to carry the game.
   Examples are some mobile, office, school and guest networks, and a PC whose firewall treats its
-  network as public. None is set up by default:
+  network as public. The published game uses Cloudflare TURN when needed.
   * PeerJS's own free TURN hosts (`eu-0`/`us-0.turn.peerjs.com`) no longer exist. They had no DNS
     records when tested in October 2026, so the port doesn't use them.
   * **Recommended: Cloudflare Realtime TURN.** It's free for the first 1,000 GB a month (shared
@@ -203,9 +213,10 @@ with "Could not reach the room host (a strict network may need a relay)."
     sets this on unordered channels). A resent input would come too late to matter, and every packet
     repeats all inputs the others haven't confirmed, so a lost one costs nothing.
   * Members also open game channels to each other (a mesh: of each pair, the one that joined first
-    calls), so their inputs don't make the detour through the host. They tell the host which links
-    are up (`mesh`), and the host passes packets on only between members without one. Until a game
-    channel is open, packets go over the reliable channel as `g {d}`.
+    calls). The host forwards each direction until the recipient reports three advancing packets
+    in a row. Reports change immediately after a gap over 125 ms, refresh every 500 ms and
+    expire after 1.5 s. Unconfirmed or congested host links also use a reliable copy at most
+    once every 50 ms per source. End-of-round resends bypass that interval.
 * **Leaving.** A host that leaves frees the room's id at once.
   * PeerJS fires its "disconnected" event from inside `destroy()`, so the port never reconnects a
     peer it is closing (`closePeer`). Earlier, that left a ghost holding the room, and re-hosting or
@@ -216,7 +227,8 @@ with "Could not reach the room host (a strict network may need a relay)."
   * A deployed build carries its commit hash (see the root README's *Versions*). A host turns away
     a computer on another commit: "The host has v1.0.9, you have v1.0.8: the older one should
     reload". The lobby shows the same warning on the room.
-  * Every file is loaded with `?v=<commit>`, so a cached file from an older build can't mix in.
+  * The Pages entry lists the content hashes of its startup bundles. If an old entry points to
+    a missing bundle, the loader requests fresh HTML once, keeping the game options in the URL.
   * A dev copy (run from disk or a local server, with no commit) is only checked against
     `NP.PROTO`, the protocol number in js/netplay.js.
   * To give a fork its own rooms, change the id prefix.
@@ -232,8 +244,8 @@ with "Could not reach the room host (a strict network may need a relay)."
 | `go {round}` | host to members | everyone has loaded the arena picture and sound effects (or 45 s passed): start the clock. The host starts half its worst ping later, so all start together |
 | `ls {r, m:{t:'sum', tick, h}}` | each to all (via host) | checksum of a confirmed tick of round `r` |
 | `drop {round, c, from, fill, name, why}` | host to members | computer `c` has left (`why`: left or timeout): its players are AIs (or out) from tick `from`; `fill` is the host's copy of its last inputs |
-| `mesh {ids}` | member to host | the members it has a direct game channel with |
-| `g {d}` | any (via host) | an input packet, while no game channel is open |
+| `paths {r, ids}` | member and host | round and sources with recent direct inputs |
+| `g {d}` | any (via host) | backup input packet over the reliable connection |
 | `nudge {n, pick}` | member to host to others | pressed bomb on the results screen (`pick`: a sound from the list, or -1) |
 | `notice {text}` | host to members | a message for the top of the screen (someone rejoined) |
 | `victory {score}` | host to members | the match is won: show the victory screen (with the host's final scores) |
@@ -255,9 +267,12 @@ late. Now it uses **rollback**, the way fighting games do it:
   * `game.saveState()` / `loadState()` copy the whole simulation (7-14 KB, about 0.1 ms).
     `loadState()` also removes what the save doesn't have: a field first set later (such as
     `finaleT`, from when only computer players are left) would otherwise outlive the rollback.
-* **Short input delay.** Local input for tick `t` is used at `t + delay`. The host picks the delay
-  each round from the worst ping: 1 tick under 80 ms, 2 under 200 ms, 3 under 350 ms, else 4
-  (17-67 ms). `?netdelay=N` overrides it for testing.
+* **Short input delay.** Local input for tick `t` is used at `t + delay`. A short bomb or action tap
+  survives a stall until the next input slot. Each round, the host uses the highest recent game
+  ping, falling back to control ping and then 100 ms if unknown. The delay is 1 tick under 80 ms,
+  2 under 200 ms, 3 under 350 ms and 4 otherwise. If a host link has at least 30 samples and
+  its 95th percentile gap exceeds 32 ms, add one tick up to a total of 4. The host can override
+  the delay with `?netdelay=N` for testing.
 * **Guess, then correct.** When another computer's input for a tick hasn't arrived, the game uses
   its last one (players mostly keep holding the same keys; forfeit is never guessed). The state is
   saved every tick. When the real input arrives and differs from the guess, the game goes back to
@@ -284,19 +299,21 @@ late. Now it uses **rollback**, the way fighting games do it:
     instead of jumping it there (at a 300 ms ping one could jump 80 px).
   * A player moved by a correction slides to the right place over a few frames instead of jumping.
   * The round ends (and scores count) only once the end itself is confirmed.
-* **Long frames lag everyone.** A computer that takes too long over one frame sends its keys late
-  too, so the others guess further ahead and correct more, or hold. Work that a frame would do once
-  is better done while the round loads: in team games the loading screen works out where each
-  bomberman's head is in every frame of its main sprites (about 0.3 s, once a session), which the
-  first team round otherwise did as it went, stalling for up to half a second in its first seconds.
-  A diseased player flashes one colour (black) rather than all ten, each of which meant sprites to
-  recolour mid-round (stalls of up to 160 ms).
+* **Slow drawing.** During network loading and play, a worker wakes the fixed-step loop if
+  animation frames slow down. Both use the same elapsed time. A catch-up batch sends one packet
+  before drawing. The simulation still runs on the main thread, so heavy work can delay it.
+  The loading screen prepares player colours before sending ready. Optional voices can finish
+  in the background after half a second. A 40-second loading limit leaves time for the ready
+  message before the host's 45-second timeout.
 * **Time sync.** Every packet carries the sender's tick. Each computer measures "their tick when
   sent minus my tick on arrival" for each other one, and they swap the figures; half the difference
   is how far ahead one is, with the latency cancelled out. A computer more than 2 ticks ahead
   skips an occasional frame, one that has fallen behind (a background tab, a hiccup) runs extra
   ticks, so all run at 60 ticks a second together.
-* **Packets** (type 1 direct, 2 passed on by the host, 3 a resend after the round), binary:
+* **Game pings** use a separate five-byte packet with a type (4 request or 5 echo) and a
+  32-bit millisecond timestamp. These never count towards input delivery.
+* **Input packets** use type 1 for original inputs, 2 for forwarded or backup copies and 3 for
+  a resend after the round. The binary layout is
   `u8 type, u8 round, u8 source, u8 computers, u32 sender's tick`, then per computer
   `u32 newest tick I have all of its inputs up to, i16 lead x8`, then
   `u32 first tick, u16 count, u8 players`, and `count x players` input bytes: everything since the

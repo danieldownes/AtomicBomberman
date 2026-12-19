@@ -31,3 +31,4 @@ tools/__pycache__/
 output/sounds/
 # training runs of tools/ai_tune.cjs: frozen code, state and logs
 output/training/
+/_site/

@@ -3,7 +3,7 @@
 // Every computer runs the same deterministic AB.Game from the same seed; only key presses travel.
 // Lockstep (wait until every computer's input for a tick has arrived) feels sluggish at long
 // distances, so this is rollback, the way fighting games do it:
-//   - this computer's own input is used after a short delay (2-4 ticks, from the ping),
+//   - this computer's own input is used after a short delay (1-4 ticks, from measured conditions),
 //   - the other players' input for ticks that hasn't arrived yet is predicted (same keys as last time),
 //   - when the real input arrives and differs, the game goes back to that tick (Game.saveState /
 //     loadState), applies it, and runs forward again to now, all before the next frame is drawn.
@@ -57,6 +57,7 @@
       this.ackOfMe = per(this.delay);   // ...and up to which computer c has all of mine
       this.hostHas = per(this.delay);   // ...and the host has all of computer c's
       this.lead = per(0); this.leadOfMe = per(0); this.leadN = per(0); this.dropped = per(null); this.directAt = per(-1e9);
+      this.latestClock = per(-1);
       // nobody can have pressed anything for the first `delay` ticks
       for (let c = 0; c < this.n; c++) for (let t = 1; t <= this.delay; t++) this.inp[c][t] = new Uint8Array(this.slotsOf[c].length);
       this.used = [];                   // tick -> the inputs that tick was simulated with
@@ -163,7 +164,7 @@
     // each side measures "their tick when sent - my tick when received" and they swap the numbers
     offsetOf(c) { return this.leadN[c] ? (this.lead[c] - this.leadOfMe[c]) / 2 : 0; }
     // call once per 60 Hz frame
-    frame() {
+    frame(deferSend = false) {
       const g = this.game;
       this.frames++; this.stalled = false;
       for (const s of this.smooth) { s[0] *= 0.8; s[1] *= 0.8; if (Math.abs(s[0]) + Math.abs(s[1]) < 0.3) s[0] = s[1] = 0; }
@@ -183,10 +184,19 @@
         if (next - this.confirmedInputs() > this.maxRoll) { this.stalled = true; this.stats.stalls++; break; }
         this.simulate(next);
       }
-      this.readInput();
-      this.sendPacket();
+      // Do not pre-fill next frame's slot with today's keys. This would
+      // add one tick to every press, even with a configured delay of zero.
+      // A single render can cover several catch-up ticks. The final packet
+      // already contains all unacknowledged inputs from the earlier ticks.
+      this.pendingSend = true;
+      if (!deferSend) this.flushPacket();
       this.checkSums();
       this.prune();
+    }
+    flushPacket() {
+      if (!this.pendingSend) return;
+      this.pendingSend = false;
+      this.sendPacket();
     }
     // this computer's input, for `delay` ticks from now
     readInput() {
@@ -233,11 +243,15 @@
       if ((type !== 1 && type !== 2 && type !== 3) || dv.getUint8(1) !== this.round) return;
       const src = dv.getUint8(2), n = dv.getUint8(3);
       if (src === this.me || src >= this.n || n !== this.n || b.length < 8 + 6 * n + 7) return;
+      const start = 8 + 6 * n, first = dv.getUint32(start), cnt = dv.getUint16(start + 4), ns = dv.getUint8(start + 6);
+      if (ns !== this.slotsOf[src].length || b.length < start + 7 + cnt * ns) return;
       this.stats.packets++;
       if (type === 1) this.directAt[src] = this.frames;
       // a passed-on copy arrives later than a direct one would: no use for time sync if there is one
-      const useLead = type === 1 || (type === 2 && this.frames - this.directAt[src] > 60);
       const cur = dv.getUint32(4);
+      // During a path change two copies may arrive out of order. Keep the
+      // inputs/acks but never count an older clock as a new timing sample.
+      const useLead = cur >= this.latestClock[src] && (type === 1 || (type === 2 && this.frames - this.directAt[src] > 60));
       let off = 8;
       for (let c = 0; c < n; c++) {
         const ack = dv.getUint32(off);
@@ -246,13 +260,13 @@
         off += 6;
       }
       if (useLead) {
+        this.latestClock[src] = cur;
         // their tick when they sent this, minus ours now
         const sample = cur - this.game.tick;
         this.lead[src] = this.leadN[src] ? this.lead[src] * 0.9 + sample * 0.1 : sample;
         this.leadN[src]++;
       }
-      const first = dv.getUint32(off), cnt = dv.getUint16(off + 4), ns = dv.getUint8(off + 6); off += 7;
-      if (ns !== this.slotsOf[src].length || b.length < off + cnt * ns) return;
+      off += 7;
       for (let k = 0; k < cnt; k++, off += ns) this.store(src, first + k, b.subarray(off, off + ns));
     }
     // a real input for computer c, tick t

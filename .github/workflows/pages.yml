@@ -33,25 +33,16 @@ jobs:
         with:
           fetch-depth: 0          # the whole history, so the build number can count the commits
 
-      - name: Stamp the version
+      - name: Test network recovery and rollback
         run: |
-          BUILD=$(git rev-list --count HEAD)
-          COMMIT=$(git rev-parse --short=7 HEAD)
-          DATE=$(git log -1 --format=%cs)
-          sed -i -e "s/__AB_BUILD__/$BUILD/" -e "s/__AB_COMMIT__/$COMMIT/" -e "s/__AB_DATE__/$DATE/" web/index.html
-          LINE=$(grep -o "window.AB_VERSION = {[^}]*}" web/index.html)
-          echo "$LINE"
-          echo "$LINE" | grep -q "commit: '$COMMIT'" || { echo "::error::web/index.html has no AB_VERSION placeholders to stamp"; exit 1; }
-          BASE=$(echo "$LINE" | sed -E "s/.*base: '([^']*)'.*/\1/")
-          echo "### Atomic Bomberman v$BASE.$BUILD ($COMMIT, $DATE)" >> "$GITHUB_STEP_SUMMARY"
+          node tools/test_network_paths.cjs
+          node tools/net_check.cjs --only base,far,pause,end,drop --runs 2 --workers 2
 
-      - name: Collect the site
+      - name: Stamp, bundle and verify the site
         run: |
-          # only what the browser needs: the start page that forwards to web/, and the game itself
-          mkdir -p _site
-          cp index.html _site/
-          cp -r web _site/web
-          rm -rf _site/web/server
+          node tools/build_pages.cjs _site
+          node tools/test_pages.cjs _site
+          grep 'window.AB_VERSION = {' _site/web/index.html >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/configure-pages@v6
 

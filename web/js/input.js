@@ -5,6 +5,15 @@
 (function (AB) {
   const I = AB.input = {};
   const down = new Set();
+  // During network waits no new simulation input is sampled. Preserve short
+  // button edges for each layout until the next real input slot.
+  const taps = new Map();
+  I.clearTaps = () => taps.clear();
+  function remember(id, bits) {
+    const buttons = bits & (AB.IN.BOMB | AB.IN.ACTION);
+    if (buttons) taps.set(id, (taps.get(id) || 0) | buttons);
+  }
+  function take(id) { const bits = taps.get(id) || 0; taps.delete(id); return bits; }
   const pressedQueue = [];
   I.layouts = [
     { name: 'Cursor keys / Space / Enter', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', bomb: 'Space', action: 'Enter' },
@@ -26,9 +35,13 @@
     }
     if (!e.repeat) pressedQueue.push({ code: e.code, key: e.key, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
     down.add(e.code);
+    if (!e.repeat && AB.netmatch?.roundLive()) I.layouts.forEach((l, n) => {
+      if (l.bomb === e.code) remember('key' + n, AB.IN.BOMB);
+      if (l.action === e.code) remember('key' + n, AB.IN.ACTION);
+    });
   });
   window.addEventListener('keyup', (e) => { down.delete(e.code); });
-  window.addEventListener('blur', () => down.clear());
+  window.addEventListener('blur', () => { down.clear(); taps.clear(); });
   window.addEventListener('mousedown', () => AB.audio && AB.audio.unlock());
   window.addEventListener('touchstart', () => AB.audio && AB.audio.unlock(), { passive: true });
 
@@ -87,6 +100,7 @@
     padHeld.clear();
     pads.forEach((p, i) => {
       const b = padBits(p, i), o = padPrev[i] || 0, e = b & ~o;
+      if (AB.netmatch?.roundLive()) remember('joy' + i, e);
       if (b & AB.IN.UP) padHeld.add('ArrowUp');
       if (b & AB.IN.DOWN) padHeld.add('ArrowDown');
       if (e & AB.IN.UP) pressedQueue.push({ code: 'ArrowUp', pad: i });
@@ -112,11 +126,11 @@
       if (down.has(L.right)) b |= AB.IN.RIGHT;
       if (down.has(L.bomb)) b |= AB.IN.BOMB;
       if (down.has(L.action)) b |= AB.IN.ACTION;
-      return b;
+      return b | take('key' + dev.n);
     }
     if (dev.type === 'joy') {
       const p = I.pads()[dev.n];
-      return p ? padBits(p, dev.n) : 0;
+      return (p ? padBits(p, dev.n) : 0) | take('joy' + dev.n);
     }
     return 0;
   };

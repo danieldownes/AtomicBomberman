@@ -18,21 +18,17 @@
     AB.gfx.applyDisplay(canvas);
   };
 
-  function loadScript(src) {
-    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); });
-  }
-
   const params = new URLSearchParams(location.search);
   AB.params = params;
 
   async function boot() {
     const bar = document.querySelector('#bar > div'), msg = document.getElementById('lmsg');
     msg.textContent = 'Preparing graphics...';
-    await AB.gfx.load((f) => { bar.style.width = Math.round(70 + f * 22) + '%'; });
-    await AB.gfx.loadTitleFont();
-    await AB.gfx.loadMenuFont();
-    msg.textContent = 'Loading pictures...';
-    await AB.gfx.preloadImages(['title', 'mainmenu-clean', 'glue0', 'iplogo', 'hslogo']);
+    await Promise.all([
+      AB.gfx.load((f) => { bar.style.width = Math.round(70 + f * 22) + '%'; }),
+      AB.gfx.loadTitleFont(), AB.gfx.loadMenuFont(),
+      AB.gfx.preloadImages(['title', 'mainmenu-clean', 'glue0', 'iplogo', 'hslogo']),
+    ]);
     // while the menus are up, fetch the loading pictures and the end-of-round screens in the background
     AB.gfx.prefetch(['glue1', 'glue2', 'glue3', 'glue4', 'glue5', 'glue6', 'results', 'draw', 'winz']);
     bar.style.width = '96%';
@@ -52,16 +48,62 @@
     if (params.get('gfx') === 'orig') AB.gfx.setEnhanced(false);
     const intro = AB.settings.playIntro !== false && !params.has('nointro') && !params.get('test');
     AB.screens.start(params.get('test') ? 'test' : intro ? 'intro' : 'title');
-    let last = performance.now(), acc = 0;
+    let last = performance.now(), lastDraw = last, acc = 0;
     const step = 1000 / AB.TPS;
-    function frame(now) {
-      acc += Math.min(250, now - last); last = now;
+    function advance(now, draw) {
+      const gap = Math.max(0, now - last); last = now;
+      if (AB.netmatch.roundLive()) {
+        AB.netmatch.tickPeak = Math.max(AB.netmatch.tickPeak, gap);
+        if (draw) {
+          AB.netmatch.frameGap = now - lastDraw;
+          AB.netmatch.framePeak = Math.max(AB.netmatch.framePeak, now - lastDraw);
+        }
+      }
+      if (draw) lastDraw = now;
+      acc += Math.min(250, gap);
       AB.input.pollPadsForMenu();
       // keep the loop alive even if a screen throws, so one bug can't freeze the game
       try {
         while (acc >= step) { AB.screens.tick(); acc -= step; }
-        AB.screens.render(ctx);
+        // Get the inputs on the wire before doing any expensive drawing.
+        AB.netmatch.session?.flushPacket();
+        if (draw) AB.screens.render(ctx);
       } catch (e) { console.error(e); acc = 0; }
+    }
+    // Chrome can leave a second between draws even on a healthy connection.
+    // A worker wakes the same fixed-step loop while frames are missing. It
+    // never reads inputs, advances a second simulation or draws the canvas.
+    let clock = null;
+    AB.startNetClock = function () {
+      if (clock) return;
+      function wake() {
+        if (!AB.netmatch.roundLive() && !(AB.netmatch.cfg && AB.screens.name() === 'glue')) {
+          clock.stop(); clock = null; return;
+        }
+        const now = performance.now();
+        if (now - lastDraw > step * 1.5 && now - last + acc >= step) advance(now, false);
+      }
+      function timer() {
+        const id = setInterval(wake, step);
+        clock = { stop: () => clearInterval(id) };
+      }
+      try {
+        if (location.protocol === 'file:') return timer();
+        const worker = new Worker('js/netclock.js');
+        const handle = clock = { stop: () => worker.terminate() };
+        worker.onmessage = () => {
+          if (clock !== handle) return;
+          worker.postMessage(0);
+          wake();
+        };
+        worker.onerror = () => {
+          if (clock === handle) { handle.stop(); timer(); }
+        };
+        worker.postMessage(step);
+      } catch (e) { timer(); }
+    };
+    function frame() {
+      advance(performance.now(), true);
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

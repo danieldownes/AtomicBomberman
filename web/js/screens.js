@@ -46,6 +46,7 @@
   // ---------------------------------------------------------------- manager
   SC.register = (name, s) => { screens[name] = s; };
   SC.go = function (name, arg) {
+    I.clearTaps?.();
     // (from under the help overlay: a network round starting, say. The screen the help is over goes too.)
     if (saved) { const s = saved.scr; saved = null; if (s && s.leave) s.leave(); }
     else if (cur && cur.leave) cur.leave();
@@ -698,10 +699,28 @@
   }
   AB.startMatch = startMatch;
 
+  function warmPlayer(p, settings) {
+    G.prewarm(['walk', 'stand', 'bombs', 'mflame', 'kick'], p.color);
+    const team = [p.color, p.team ? 2 : 0];
+    if (settings.teamPlay) G.prewarm(['walk', 'stand', 'kick'], team);
+    if (settings.badBomber && !p.ai) {
+      G.prewarm(['badbomber', 'badbomber8'], p.color);
+      if (settings.teamPlay) G.prewarm(['badbomber'], team);
+    }
+  }
+  function warmFlashes(players) {
+    G.prewarm(['walk', 'stand'], 1);
+    if (players.some(p => p.color === 1)) G.prewarm(['walk', 'stand'], 0);
+  }
+  function warmAudio() {
+    A.predecode(100, 299); A.predecode(300, 363); A.predecode(1300, 1330); A.predecode(2700, 2799);
+  }
+
   // between rounds: pick and load this round's sounds (each round gets a different handful)
   SC.register('glue', {
     enter(a) {
       this.a = a; this.t = 0; this.prog = 0; this.readySent = false; this.extraT = 0;
+      this.startedAt = performance.now();
       // one of the loading pictures that's already here (glue0 comes with the start-up)
       const nG = AB.val(16, 7), have = [];
       for (let i = 0; i < nG; i++) if (G.isLoaded('glue' + i)) have.push(i);
@@ -711,15 +730,22 @@
       this.img = a.level === undefined; this.fx = false; this.all = false;
       this.hdProgress = AB.hd && AB.hd.active() ? 0 : 1;
       const field = a.level !== undefined ? AB.tilesets.prepare(a.level, p => { this.hdProgress = p.fraction; }) : Promise.resolve(true);
-      field.then(() => { this.img = true; });
-      const snd = A.newRound((f) => { this.prog = f; }, a.soundSeed);      // (network rounds: the same picks everywhere)
-      snd.effects.then(() => { this.fx = true; });
-      snd.then(() => { this.all = true; });
+      field.then(() => { if (this.a === a) this.img = true; });
+      const snd = A.newRound((f) => { if (this.a === a) this.prog = f; }, a.soundSeed);
+      snd.effects.then(() => {
+        if (this.a !== a) return;
+        this.fx = true;
+        if (a.net && !this.readySent) warmAudio();
+      });
+      snd.then(() => { if (this.a === a) this.all = true; });
       // team play: the heads of the sprites a bomberman is mostly drawn from, worked out here a few ms a
       // frame rather than as the round first shows them (js/gfx.js prepareHeads: about half a second in
       // all, once a session; mid-round those stalls held up a network game for everyone, and here the
       // computers wait for each other anyway)
       const nc = AB.netmatch && AB.netmatch.cfg, M0 = AB.match;
+      // Prepare a player's colours per tick before sending ready. Doing the
+      // whole roster synchronously after GO delayed the first input packets.
+      this.warm = a.net ? M0.players.slice() : [];
       const teams = a.net ? !!(nc && nc.sim && nc.sim.teamPlay) : !!(AB.settings.teamPlay && !(M0 && M0.campaign));
       this.heads = teams && a.level !== AB.CLASSIC_LEVEL ? AB.render.bombermanSets().slice() : [];   // (Classic: team colours all over)
       // then, quietly: the pictures the next screens show
@@ -731,16 +757,22 @@
         G.prefetch(list);
       });
     },
-    // go on once the picture and the effects are in, plus up to 6 s for the voices (90 s at most, so a
-    // dead connection can't hang the game); a network round then waits until the host says go
+    // Voices can finish in the background. Leave time for the ready message
+    // before the host's 45-second deadline, even on a throttled machine.
     // a demo (attract mode) goes back to the main menu on any key, while loading too
     key() { if (AB.match && AB.match.demo) SC.go('mainmenu'); },
     tick() {
       this.t++;
       if (this.heads.length && G.prepareHeads(this.heads[0], 10)) this.heads.shift();
-      const must = this.img && this.fx && !this.heads.length;
+      else if (!this.heads.length && this.warm.length) {
+        warmPlayer(this.warm.shift(), AB.match.S);
+        if (!this.warm.length) warmFlashes(AB.match.players);
+      }
+      const must = this.img && this.fx && !this.heads.length && !this.warm.length;
       if (must && !this.all) this.extraT++;
-      const loaded = this.t > 40 && ((must && (this.all || this.extraT > AB.TPS * 6)) || this.t > AB.TPS * 90);
+      const timeout = this.a.net ? AB.netmatch.loadDeadline : 90000;
+      const loaded = (this.t > 40 && must && (this.all || this.extraT >= AB.TPS / 2)) ||
+        performance.now() - this.startedAt >= timeout;
       if (!this.a.net) { if (loaded) this.a.then(); return; }
       if (loaded && !this.readySent) { this.readySent = true; AB.netmatch.ready(this.a.net); }
       if (this.readySent && AB.netmatch.goRound === this.a.net) this.a.then();
@@ -752,6 +784,8 @@
       let txt = AB.msg(201, 'Loading data...');
       if (this.readySent) { const w = AB.netmatch.waitingFor ? AB.netmatch.waitingFor() : []; txt = w.length ? 'Waiting for ' + w.join(', ') + '...' : 'Waiting for the other computers...'; }
       else if (this.t > AB.TPS * 3 && !this.img) txt = 'Loading the arena...';
+      else if (this.t > AB.TPS && !this.fx) txt = 'Loading sound effects...';
+      else if (this.heads.length || this.warm.length) txt = 'Preparing player colours...';
       centerText(ctx, txt, 232, WHITE);
       const prog = ((this.img ? 1 : this.hdProgress * 0.9) + this.prog * 3) / 4;
       if (!this.readySent && prog < 1 && this.t > 20) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(220, 256, 200, 6); ctx.fillStyle = YELLOW; ctx.fillRect(220, 256, 200 * prog, 6); }
@@ -798,21 +832,11 @@
       // the round's music starts when the countdown ends (straight away without one)
       this.track = AB.gameTrack(S, level); this.musicOn = false; this.lastCount = undefined; this.goTick = undefined;
       A.stopMusic();
-      // warm up recoloured sprites for the players in this round (with teams, heads in their own
-      // colours on bodies in the team's: js/render.js)
-      for (const p of M.players) {
-        G.prewarm(['walk', 'stand', 'bombs', 'mflame', 'kick'], p.color);
-        if (S.teamPlay) G.prewarm(['walk', 'stand', 'kick'], [p.color, p.team ? 2 : 0]);
-        if (S.badBomber && !p.ai) {
-          G.prewarm(['badbomber', 'badbomber8'], p.color);
-          if (S.teamPlay) G.prewarm(['badbomber'], [p.color, p.team ? 2 : 0]);
-        }
+      if (!net) {
+        for (const p of M.players) warmPlayer(p, S);
+        warmFlashes(M.players);
+        warmAudio();
       }
-      // and the colour a diseased player flashes: black, white for a black player (js/render.js)
-      G.prewarm(['walk', 'stand'], 1);
-      if (M.players.some(p => p.color === 1)) G.prewarm(['walk', 'stand'], 0);
-      // decode the timing-critical effects up front; voice clips decode on first use
-      A.predecode(100, 299); A.predecode(300, 363); A.predecode(1300, 1330); A.predecode(2700, 2799);
     },
     key(k) {
       const M = AB.match;
@@ -859,7 +883,7 @@
         // rollback (js/net.js): the session runs the game on, correcting it when the others' real
         // inputs arrive. Its events are new ones only; deaths wait until they can't be undone.
         const s = this.session;
-        if (!this.desync) s.frame();
+        if (!this.desync) s.frame(true); // main.js flushes the last packet before drawing
         if (s.desync && !this.desync) { this.desync = true; console.warn('desync', s.desync); }
         for (const e of s.takeEvents()) {
           if (e.t === 'death' || e.t === 'taunt' || e.t === 'forfeit' || e.t === 'alienkill' || e.death) this.held.push(e);
@@ -1049,14 +1073,14 @@
       if (this.session && this.showNet) {
         const st = AB.netmatch.statsLines(this.netStats);
         this.netStats = st.keep;
-        panel(ctx, 4, 40, 400, 12 + st.lines.length * 13, 0.75);
+        panel(ctx, 4, 40, 540, 12 + st.lines.length * 13, 0.75);
         st.lines.forEach((l, i) => G.text(ctx, l, 10, 46 + i * 13, i < 4 ? WHITE : CYAN, 'font0'));
       }
-      if (this.session && this.stallT > 20) {
+      if (this.session && this.stallT > 12) {
         const who = this.session.missing().map(i => this.g.players[i] && this.g.players[i].name).filter(Boolean);
         panel(ctx, 140, 220, 360, 44, 0.85);
         centerText(ctx, 'Waiting for ' + (who.length ? [...new Set(who)].join(', ') : 'the other computers') + '...', 228, YELLOW, 'font0');
-        centerText(ctx, Math.floor(this.stallT / AB.TPS) + ' s', 246, GREY, 'font0');
+        centerText(ctx, (this.stallT / AB.TPS).toFixed(1) + ' s', 246, GREY, 'font0');
       }
       if (this.net) { this.drawTalk(ctx); AB.netmatch.drawBanner(ctx); }
       if (this.desync) { panel(ctx, 120, 200, 400, 60, 0.92); centerText(ctx, 'The computers are out of sync.', 214, ORANGE); centerText(ctx, 'Press Esc to leave the match.', 238, WHITE, 'font0'); }

@@ -93,11 +93,28 @@
     }
   }
   const isSfxClip = (n) => !!(((CAT.clips[n] || [0])[0]) & 32);
+  // The Pages build groups the effects shared by most rounds. If that file is
+  // missing or slow, fall back to the same individual clips as the disk build.
+  let effectsReady = !window.AB_EFFECTS_URL, effectsDownload;
+  function ensureEffects() {
+    if (!effectsDownload) effectsDownload = new Promise(resolve => {
+      const script = document.createElement('script');
+      const finish = () => {
+        clearTimeout(timer); script.remove(); effectsReady = true; resolve();
+      };
+      const timer = setTimeout(finish, 5000);
+      script.src = window.AB_EFFECTS_URL;
+      script.onload = script.onerror = finish;
+      document.head.appendChild(script);
+    });
+    return effectsDownload;
+  }
   const settle = (name, ok) => { const w = waiting[name]; delete waiting[name]; if (w) w.forEach(r => r(ok)); };
   // lane: 0 = needed now (effects, a sound asked for this moment), 1 = can wait; default by kind
   A.load = function (name, lane) {
     if (!name) return Promise.resolve(false);
     if (A.isLoaded(name)) return Promise.resolve(true);
+    if (!effectsReady && isSfxClip(name)) return ensureEffects().then(() => A.load(name, lane));
     if (loadingScripts[name]) return loadingScripts[name];
     const p = new Promise((res) => {
       (waiting[name] = waiting[name] || []).push(res);
@@ -105,6 +122,7 @@
         if (pack[name]) { settle(name, true); done(); return; }
         const s = document.createElement('script');
         s.src = 'audio/clips/' + encodeURIComponent(name) + '.js';
+        if (lane === 1) s.fetchPriority = 'low';
         s.onerror = () => { settle(name, false); done(); };
         s.onload = () => { s.remove(); settle(name, !!pack[name]); done(); };
         document.head.appendChild(s);
@@ -156,7 +174,7 @@
     const want = new Set(Object.values(roundSel).flat());
     for (const n of KEEP) want.add(n);
     // free last round's clips that are not needed now
-    for (const n of Object.keys(pack)) if (!want.has(n)) delete pack[n];
+    for (const n of Object.keys(pack)) if (!want.has(n) && !isSfxClip(n)) delete pack[n];
     for (const n of Object.keys(buffers)) if (!want.has(n) && !(buffers[n] instanceof Promise)) delete buffers[n];
     // effects first: the promise also carries .effects, which resolves when they alone are in
     const list = [...want], total = list.length || 1;

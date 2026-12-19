@@ -1,6 +1,6 @@
 # Atomic Bomberman: HTML5 port
 
-[![Play in your browser](https://img.shields.io/badge/%E2%96%B6%20Play-in%20your%20browser-f8d848?style=for-the-badge)](https://danieldownes.github.io/AtomicBomberman/)
+[![Play in your browser](https://img.shields.io/badge/%E2%96%B6%20Play-in%20your%20browser-f8d848?style=for-the-badge)](https://danieldownes.github.io/AtomicBomberman/web/)
 
 A browser version of Interplay/Hudson Soft's *Atomic Bomberman* (1997). It is rebuilt from the
 original CD: the graphics, sounds, music, arenas, schemes and tuning tables are the game's own,
@@ -52,6 +52,18 @@ The network lobby shows it too.
 
 To turn on the workflow: on GitHub go to Settings > Pages > Build and deployment, and set
 **Source** to **GitHub Actions**. Every push to main then deploys automatically.
+
+The Pages workflow tests multiplayer, then publishes three parallel startup downloads for the
+sprites, other data and game code. Each file's name changes only when its contents change.
+Common sound effects load in a separate file. Voices and HD artwork still load on demand.
+With Node 20 or newer, run these checks from the repository root, using an empty output folder.
+
+```sh
+node tools/test_network_paths.cjs
+node tools/net_check.cjs --only base,far,pause,end,drop --runs 2 --workers 2
+node tools/build_pages.cjs _site
+node tools/test_pages.cjs _site
+```
 
 ## What's in the repository
 
