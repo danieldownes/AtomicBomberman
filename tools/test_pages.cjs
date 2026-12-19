@@ -107,6 +107,47 @@ async function checkClock() {
   playing = false; pulse(); await pause();
   assert.ok(stopped);
 }
+async function checkHD() {
+  const window = { AB: { gfx: { loadHDFonts() {}, releaseHDTints() {} } } };
+  const fg = [], bg = [], held = [], art = new Map();
+  const document = { createElement: () => ({}), body: { appendChild(s) {
+    vm.runInNewContext(read(s.src.split('?')[0]), { window });
+    const m = window.AB_HD_MANIFEST;
+    for (const a of [...Object.values(m.images), ...Object.values(m.atlases)]) {
+      const hash = createHash('sha256').update(fs.readFileSync(path.join(root, a.src))).digest('hex').slice(0, 16);
+      assert.equal(window.AB_HD_HASHES[a.src], hash);
+      art.set(a.src + '?v=' + hash, a);
+    }
+    s.onload();
+  } } };
+  class Image {
+    set src(url) {
+      const a = art.get(url);
+      assert.ok(a, url);
+      this.naturalWidth = a.width * a.scale;
+      this.naturalHeight = a.height * a.scale;
+      if (this.fetchPriority === 'low') {
+        bg.push(a.src);
+        held.push(() => this.onload());
+      } else { fg.push(a.src); queueMicrotask(() => this.onload()); }
+    }
+  }
+  vm.runInNewContext(read('js/hd.js'), { window, Image, document, console, setTimeout, clearTimeout });
+  const hd = window.AB.hd;
+  assert.equal(art.size, 0);
+  await hd.set(true, null, true);
+  assert.ok(hd.active() && hd.image('mainmenu-clean') && hd.image('title'));
+  assert.equal(fg.length, 4);
+  assert.equal(hd.atlas('walk'), null);
+  assert.ok(held.length > 0);
+  while (held.length) { held.splice(0).forEach(load => load()); await pause(); }
+  await hd.playersReady;
+  assert.ok(hd.atlas('walk') && hd.image('victory-tint-mask'));
+  assert.ok(!hd.image('field0'));
+  assert.equal(new Set(bg).size, bg.length);
+  await hd.set(false);
+  assert.ok(!hd.active());
+}
 async function run() {
   const assets = await checkLoader(html, 'https:', boot.map(([src]) => src));
   assert.ok(assets.AB_SPRITES && assets.AB_DATA && assets.AB_SOUNDS);
@@ -118,6 +159,7 @@ async function run() {
   assert.equal(expected.at(-1), 'js/main.js');
   await checkLoader(dev, 'file:', expected);
   await checkClock();
-  console.log('PASS version, hashes, concurrent fetch, ordered boot, disk scripts, packed effects, fallback and slow draws');
+  await checkHD();
+  console.log('PASS version, hashes, concurrent fetch, ordered boot, disk scripts, packed effects, fallback, slow draws and HD startup');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

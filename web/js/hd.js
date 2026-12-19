@@ -7,7 +7,10 @@
   H.active = () => enabled;
   H.scale = () => enabled ? (manifest.scale || 3) : 1;
   H.progress = null;
-  const bust = () => { const v = (window.AB_VERSION || {}).commit || ''; return /^[0-9a-f]{7,40}$/.test(v) ? '?v=' + v : ''; };
+  const bust = src => {
+    const v = window.AB_HD_HASHES?.[src] || window.AB_VERSION?.commit || '';
+    return /^[0-9a-f]{7,40}$/.test(v) ? '?v=' + v : '';
+  };
   function catalog() {
     if (manifest) return Promise.resolve(manifest);
     if (manifestPromise) return manifestPromise;
@@ -43,7 +46,7 @@
     if (kind === 'images') return READ_IMAGES.has(name);
     const S = window.AB_SPRITES; return !!(S && S[name] && S[name].recolor);
   }
-  function fetchImage(kind, name) {
+  function fetchImage(kind, name, background = false) {
     const key = kind + ':' + name, a = asset(kind, name);
     if (!a) return Promise.resolve(false);
     if (loaded.has(key)) return Promise.resolve(true);
@@ -59,8 +62,10 @@
         loaded.set(key, im); resolve(true);
       };
       im.onerror = fail;
-      if (readable(kind, name) && AB.gfx && AB.gfx.readableSrc) AB.gfx.readableSrc(a.src + bust()).then(url => { im.src = url; });
-      else im.src = a.src + bust();
+      if (background) im.fetchPriority = 'low';
+      const src = a.src + bust(a.src);
+      if (readable(kind, name) && AB.gfx && AB.gfx.readableSrc) AB.gfx.readableSrc(src).then(url => { im.src = url; });
+      else im.src = src;
     }).finally(() => pending.delete(key));
     pending.set(key, p); return p;
   }
@@ -71,17 +76,31 @@
     update('Preparing HD graphics');
     await Promise.all(Array.from({ length: Math.min(3, items.length) }, async () => {
       while (!(token && token.cancelled) && index < items.length) {
-        const [kind, name] = items[index++]; await fetchImage(kind, name);
-        if (token && token.cancelled) throw new Error('HD loading cancelled');
+        const [kind, name] = items[index++];
+        try { await fetchImage(kind, name, token?.background); }
+        catch (e) {
+          if (!token?.background) throw e;
+          console.warn(e.message); // the original art remains available
+        }
+        if (token?.cancelled) return;
         done += asset(kind, name).bytes || 1; update(name);
       }
     }));
   }
   H.cancel = function () { if (switchToken) { switchToken.cancelled = true; switchToken.reject(new Error('HD loading cancelled')); } };
-  // Only core characters/effects and menu screens are part of the initial switch.
-  H.set = function (on, onProgress) {
+  const MENU = new Set(['iplogo', 'hslogo', 'title', 'mainmenu-clean']);
+  const PLAYERS = new Set(['walk', 'stand', 'kick', 'mflame', 'bombs', 'badbomber', 'poopbomb', 'powers']);
+  let background = null;
+  H.playersReady = Promise.resolve();
+  // A saved HD preference on the web only needs the opening screens up front.
+  // Explicit switches and disk builds retain the full load and cancellation UI.
+  H.set = function (on, onProgress, startup = false) {
     if (switching) return switching;
-    if (!on) { enabled = false; if (AB.gfx) AB.gfx.releaseHDTints(); if (AB.applyDisplay) AB.applyDisplay(); return Promise.resolve(); }
+    if (!on) {
+      if (background) background.cancelled = true;
+      H.playersReady = Promise.resolve();
+      enabled = false; if (AB.gfx) AB.gfx.releaseHDTints(); if (AB.applyDisplay) AB.applyDisplay(); return Promise.resolve();
+    }
     if (enabled) return Promise.resolve();
     const token = switchToken = { cancelled: false }, cancelled = new Promise((resolve, reject) => { token.reject = reject; });
     const work = (async () => {
@@ -89,12 +108,21 @@
       if (token.cancelled) throw new Error('HD loading cancelled');
       const items = Object.entries(manifest.atlases).filter(([, a]) => a.arena === null).map(([n]) => ['atlases', n]);
       for (const n of Object.keys(manifest.images)) if (!/^field\d+$/.test(n) && !n.startsWith('tilesets/')) items.push(['images', n]);
-      await batch(items, onProgress && (p => onProgress({ ...p, fraction: p.fraction * 0.98 })), token);
-      if (token.cancelled) throw new Error('HD loading cancelled');
-      if (AB.gfx) await AB.gfx.loadHDFonts();
+      const menu = ([k, n]) => k === 'images' && MENU.has(n);
+      const player = ([k, n]) => k === 'atlases' && PLAYERS.has(n);
+      await Promise.all([
+        batch(startup ? items.filter(menu) : items, onProgress && (p => onProgress({ ...p, fraction: p.fraction * 0.98 })), token),
+        AB.gfx && AB.gfx.loadHDFonts(),
+      ]);
       if (token.cancelled) throw new Error('HD loading cancelled');
       if (onProgress) onProgress({ fraction: 1, label: 'HD graphics ready' });
       enabled = true; if (AB.applyDisplay) AB.applyDisplay();
+      if (startup) {
+        const jobs = background = { background: true, cancelled: false };
+        H.playersReady = batch(items.filter(player), null, jobs);
+        H.playersReady.then(() => batch(items.filter(i => !menu(i) && !player(i)), null, jobs))
+          .catch(e => { if (!jobs.cancelled) console.warn(e.message); });
+      }
     })();
     switching = Promise.race([work, cancelled]).finally(() => { token.cancelled = true; if (switchToken === token) switchToken = null; switching = null; });
     return switching;

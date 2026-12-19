@@ -35,7 +35,12 @@
     // A saved HD preference still loads its assets on demand, with visible progress.
     if (AB.settings.hdMode && AB.hd) {
       msg.textContent = 'Loading HD graphics...';
-      try { await AB.hd.set(true, p => { bar.style.width = Math.round(p.fraction * 100) + '%'; msg.textContent = 'Loading HD graphics... ' + Math.round(p.fraction * 100) + '%'; }); }
+      try {
+        await AB.hd.set(true, p => {
+          bar.style.width = Math.round(p.fraction * 100) + '%';
+          msg.textContent = 'Loading HD graphics... ' + Math.round(p.fraction * 100) + '%';
+        }, /^https?:$/.test(location.protocol));
+      }
       catch (e) { AB.settings.hdMode = false; AB.saveSettings(); console.warn(e.message); }
     }
     // sounds load on demand (audio/clips); the menus need only a few right away

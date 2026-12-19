@@ -746,6 +746,8 @@
       // Prepare a player's colours per tick before sending ready. Doing the
       // whole roster synchronously after GO delayed the first input packets.
       this.warm = a.net ? M0.players.slice() : [];
+      this.playersReady = !AB.hd?.active();
+      if (!this.playersReady) AB.hd.playersReady.then(() => { if (this.a === a) this.playersReady = true; });
       const teams = a.net ? !!(nc && nc.sim && nc.sim.teamPlay) : !!(AB.settings.teamPlay && !(M0 && M0.campaign));
       this.heads = teams && a.level !== AB.CLASSIC_LEVEL ? AB.render.bombermanSets().slice() : [];   // (Classic: team colours all over)
       // then, quietly: the pictures the next screens show
@@ -764,11 +766,11 @@
     tick() {
       this.t++;
       if (this.heads.length && G.prepareHeads(this.heads[0], 10)) this.heads.shift();
-      else if (!this.heads.length && this.warm.length) {
+      else if (this.playersReady && !this.heads.length && this.warm.length) {
         warmPlayer(this.warm.shift(), AB.match.S);
         if (!this.warm.length) warmFlashes(AB.match.players);
       }
-      const must = this.img && this.fx && !this.heads.length && !this.warm.length;
+      const must = this.img && this.fx && this.playersReady && !this.heads.length && !this.warm.length;
       if (must && !this.all) this.extraT++;
       const timeout = this.a.net ? AB.netmatch.loadDeadline : 90000;
       const loaded = (this.t > 40 && must && (this.all || this.extraT >= AB.TPS / 2)) ||
@@ -785,7 +787,7 @@
       if (this.readySent) { const w = AB.netmatch.waitingFor ? AB.netmatch.waitingFor() : []; txt = w.length ? 'Waiting for ' + w.join(', ') + '...' : 'Waiting for the other computers...'; }
       else if (this.t > AB.TPS * 3 && !this.img) txt = 'Loading the arena...';
       else if (this.t > AB.TPS && !this.fx) txt = 'Loading sound effects...';
-      else if (this.heads.length || this.warm.length) txt = 'Preparing player colours...';
+      else if (!this.playersReady || this.heads.length || this.warm.length) txt = 'Preparing player colours...';
       centerText(ctx, txt, 232, WHITE);
       const prog = ((this.img ? 1 : this.hdProgress * 0.9) + this.prog * 3) / 4;
       if (!this.readySent && prog < 1 && this.t > 20) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(220, 256, 200, 6); ctx.fillStyle = YELLOW; ctx.fillRect(220, 256, 200 * prog, 6); }

@@ -24,10 +24,23 @@ function build(out) {
   };
   const data = list('DATA'), code = list('CODE'), sprites = 'data/sprites.js';
   if (!data.includes(sprites) || code.at(-1) !== 'js/main.js') throw Error('Unexpected boot order');
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  // The manifest still follows the release. Give each picture its own cache
+  // key so a code-only release does not invalidate the whole HD library.
+  const hdHashes = {};
+  function indexArt(dir) {
+    for (const entry of fs.readdirSync(path.join(web, dir), { withFileTypes: true })) {
+      const src = dir + '/' + entry.name;
+      if (entry.isDirectory()) indexArt(src);
+      else if (/\.(webp|png)$/.test(src)) hdHashes[src] = digest(fs.readFileSync(path.join(web, src)));
+    }
+  }
+  indexArt('hd');
+  fs.appendFileSync(path.join(target, 'hd/manifest.js'), '\n;window.AB_HD_HASHES=' + JSON.stringify(hdHashes) + ';\n');
   function bundle(name, files) {
     const text = files.map(read).join('\n;\n');
     if (!text) throw Error('Empty bundle ' + name);
-    const hash = createHash('sha256').update(text).digest('hex').slice(0, 16);
+    const hash = digest(text);
     const src = 'assets/' + name + '-' + hash + '.js';
     new vm.Script(text, { filename: src }); // Fail the build on invalid concatenation.
     fs.writeFileSync(path.join(target, src), text);

@@ -56,6 +56,8 @@ To turn on the workflow: on GitHub go to Settings > Pages > Build and deployment
 The Pages workflow tests multiplayer, then publishes three parallel startup downloads for the
 sprites, other data and game code. Each file's name changes only when its contents change.
 Common sound effects load in a separate file. Voices and HD artwork still load on demand.
+With HD already enabled, the web build loads the four opening pictures first and prepares
+the other artwork in the background. Unchanged HD pictures keep their cache keys across releases.
 With Node 20 or newer, run these checks from the repository root, using an empty output folder.
 
 ```sh
