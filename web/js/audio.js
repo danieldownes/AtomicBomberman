@@ -26,6 +26,10 @@
   const evFor = (id) => EV.find(e => id >= e.lo && id <= e.hi);
   const evOverlap = (lo, hi) => EV.filter(e => e.lo <= hi && e.hi >= lo);
   A.eventFor = evFor;
+  // The Swap event also contains two generic groans. Keep them in the sound
+  // browser, but only play takes that call out the change of places in game.
+  const SWAP = 3350;
+  const gameGroups = e => e.lo === SWAP ? e.groups.filter(g => g.label === 'Swap') : e.groups;
 
   // ---- presets / custom selection ----
   const F = { SHIPPED: 1, EXTRA: 2, CRUDE: 4, CHILD: 8, ODD: 16, SFX: 32 };
@@ -149,7 +153,7 @@
   function shuffle(a, R = AB.crand) { for (let i = a.length - 1; i > 0; i--) { const j = R(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function pickFor(e, R = AB.crand) {
     const groups = [];
-    for (const g of e.groups) { const on = g.clips.filter(n => A.isOn(e, n)); if (on.length) groups.push(on); }
+    for (const g of gameGroups(e)) { const on = g.clips.filter(n => A.isOn(e, n)); if (on.length) groups.push(on); }
     const m = MULT[variety];
     if (!m) return groups.flat();                     // "everything ticked"
     const lim = !e.limit ? Infinity : Math.max(2, Math.round(e.limit * m));
@@ -176,12 +180,14 @@
     // free last round's clips that are not needed now
     for (const n of Object.keys(pack)) if (!want.has(n) && !isSfxClip(n)) delete pack[n];
     for (const n of Object.keys(buffers)) if (!want.has(n) && !(buffers[n] instanceof Promise)) delete buffers[n];
-    // effects first: the promise also carries .effects, which resolves when they alone are in
+    // Swap can happen at round start. Load its short calls with the effects
+    // so play can start while the other voices are still downloading.
     const list = [...want], total = list.length || 1;
+    const urgent = n => isSfxClip(n) || roundSel[SWAP]?.includes(n);
     let done = 0;
     const one = (n, lane) => A.load(n, lane).then(() => { done++; if (onProgress) onProgress(done / total); });
-    const effects = Promise.all(list.filter(isSfxClip).map(n => one(n, 0)));
-    const voices = Promise.all(list.filter(n => !isSfxClip(n)).map(n => one(n, 1)));
+    const effects = Promise.all(list.filter(urgent).map(n => one(n, 0)));
+    const voices = Promise.all(list.filter(n => !urgent(n)).map(n => one(n, 1)));
     const all = Promise.all([effects, voices]).then(() => list.length);
     all.effects = effects;
     return all;
@@ -245,7 +251,12 @@
 
   function playBuffer(buf, vol = 1, rate = 1, tag) {
     if (!buf || buf === 'bad' || !ctx) return null;
-    while (playing.length >= MAX_CONCURRENT) { const o = playing.shift(); try { o.stop(); } catch (e) {} }
+    // Keep a burst of explosions from cutting off the Swap announcement.
+    while (playing.length >= MAX_CONCURRENT) {
+      const i = playing.findIndex(s => s._tag !== 'swap');
+      const [oldest] = playing.splice(i < 0 ? 0 : i, 1);
+      try { oldest.stop(); } catch (e) {}
+    }
     const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
     let node = src;
     if (vol !== 1) { const g = ctx.createGain(); g.gain.value = vol; src.connect(g); node = g; }
@@ -290,12 +301,17 @@
     let c = [];
     for (const e of evs) {
       const sel = roundSel ? roundSel[e.lo] : null;
-      if (sel) c.push(...sel); else c.push(...e.clipList.filter(n => A.isOn(e, n)));
+      if (sel) c.push(...sel);
+      else for (const g of gameGroups(e)) c.push(...g.clips.filter(n => A.isOn(e, n)));
     }
     if (!c.length) return;
-    if (key !== undefined && key !== null) { A.playName(c[hash(key) % c.length], vol); return; }
-    const ready = c.filter(A.isLoaded);
-    A.playName((ready.length ? ready : c)[AB.crand((ready.length ? ready : c).length)], vol);
+    let name;
+    if (key !== undefined && key !== null) name = c[hash(key) % c.length];
+    else {
+      const ready = c.filter(A.isLoaded), pool = ready.length ? ready : c;
+      name = pool[AB.crand(pool.length)];
+    }
+    A.playName(name, vol, lo === SWAP ? { late: true, tag: 'swap' } : undefined);
   };
   A.rangeCount = function (lo, hi) { let k = 0; for (const id of ids) if (id >= lo && id <= hi) k++; return k; };
   // a random ticked take of a phrase / event (menu preview)

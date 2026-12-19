@@ -214,8 +214,10 @@ To test network play:
 * `node tools/build_poop_bombs.cjs` (`sharp`) packs the reviewed poop-bomb images into
   Default/HD/8-bit runtime sprites at fixed logical grid sizes. Sources and prompts
   are kept in `output/poop-bombs/`.
-* `node tools/test_poop_bombs.cjs` (`@napi-rs/canvas` and `sharp`) checks CRACKPOOPS-only
-  placement, persistent appearance through cure/pickup/throws, bomb rules and rollback,
+* `node tools/test_swap.cjs` checks the spoken Swap cue for ordinary and triple disease
+  pickups, Gold Bomberman prizes, voice selections and seeded network playback.
+* `node tools/test_poop_bombs.cjs` (`@napi-rs/canvas` and `sharp`) checks human and AI
+  POOPS and CRACKPOOPS drops, persistent appearance through cure/pickup/throws, bomb rules and rollback,
   all three graphics modes and HD sprite size against the grid at a 4K viewport.
   Rendered captures and results are in `output/poop-bombs/qa/`.
 * `node tools/test_bad_bomber.cjs` checks human-only carts, movement, throws, Super revival,

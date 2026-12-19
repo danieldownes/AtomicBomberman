@@ -1,4 +1,4 @@
-// Real simulation + renderer checks for CRACKPOOPS placement and logical/display sprite sizing.
+// Real simulation + renderer checks for both Poops diseases and logical/display sprite sizing.
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createCanvas}=require('@napi-rs/canvas');
@@ -11,9 +11,9 @@ function bounds(c){
   for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]>16){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
   return {x:l,y:t,w:r-l+1,h:b-t+1};
 }
-function game(A,level=0){
+function game(A,level=0,ai=false){
   const g=new A.Game({settings:{...A.defaultSettings(),randomStart:false,playTime:0,enclosement:0,idleAnims:false},
-    level,seed:1997,scheme:{...A._testScheme},match:{},players:[0,1,2].map(slot=>({slot,color:slot,ai:false}))});
+    level,seed:1997,scheme:{...A._testScheme},match:{},players:[0,1,2].map(slot=>({slot,color:slot,ai:ai&&slot===0}))});
   g.tiles.fill(0);g.items.fill(-1);g.hidden.fill(-1);g.extras.fill(null);
   g.players.forEach((p,i)=>{p.x=A.cellCenterX(3+i*4);p.y=A.cellCenterY(7);});return g;
 }
@@ -21,17 +21,22 @@ function game(A,level=0){
   const timer=setInterval(()=>{},1000);
   try{
     const {A,c,canvas,requests}=await environment();A._testScheme=c.window.AB_DATA.schemes.basic;
-    for(const disease of [null,A.DIS.POOPS,A.DIS.CRACK,A.DIS.CRACKPOOPS]){
-      const g=game(A),p=g.players[0];if(disease!==null){p.dis[disease]=true;p.disT=100;}
-      // The real input/update path automatically places POOPS/CRACKPOOPS bombs.
-      g.step([disease===null||disease===A.DIS.CRACK?A.IN.BOMB:0,0,0]);
-      assert.equal(g.bombs.length,1);assert.equal(!!g.bombs[0].poop,disease===A.DIS.CRACKPOOPS);
+    for(const ai of [false,true])for(const [seed,disease] of [[5,A.DIS.POOPS],[16,A.DIS.CRACKPOOPS]]){
+      const g=game(A,0,ai),p=g.players[0];
+      g.rng=new A.Rng(seed);g.collect(p,A.PW.DISEASE);assert.ok(p.dis[disease]);
+      g.step([0,0,0]);
+      assert.equal(g.bombs.length,1);assert.equal(g.bombs[0].poop,true);
+      assert.ok(g.events.some(e=>e.t==='snd'&&e.lo===550));
     }
-    {
-      const g=game(A),p=g.players[0];p.pw[A.PW.BOMB]=2;p.dis[A.DIS.CRACKPOOPS]=true;p.disT=2;
+    for(const disease of [null,A.DIS.CRACK]){
+      const g=game(A),p=g.players[0];if(disease!==null){p.dis[disease]=true;p.disT=100;}
+      g.step([A.IN.BOMB,0,0]);assert.ok(!g.bombs[0].poop);
+    }
+    for(const disease of [A.DIS.POOPS,A.DIS.CRACKPOOPS]){
+      const g=game(A),p=g.players[0];p.pw[A.PW.BOMB]=2;p.dis[disease]=true;p.disT=2;
       g.step([0,0,0]);assert.equal(g.bombs[0].poop,true);
       p.x=A.cellCenterX(5);g.step([A.IN.BOMB,0,0]);
-      assert.equal(p.dis[A.DIS.CRACKPOOPS],false);assert.ok(!g.bombs[1].poop);assert.equal(g.bombs[0].poop,true);
+      assert.equal(p.dis[disease],false);assert.ok(!g.bombs[1].poop);assert.equal(g.bombs[0].poop,true);
     }
     {
       const g=game(A),p=g.players[0],before=g.dropBomb(p,4,3,false);
@@ -56,13 +61,13 @@ function game(A,level=0){
       normal.explode(a);poop.loadState(placed);poop.explode(poop.bombs[0]);
       assert.deepEqual(Array.from(poop.flameT),Array.from(normal.flameT),'Flame range/damage must stay unchanged');
     }
-    console.log('PASS: only active CRACKPOOPS placement changes art; expiry, pickup/kick/throw, dead-slot reuse, bomb rules, checksum and rollback preserved.');
+    console.log('PASS: human and AI POOPS and CRACKPOOPS drops, expiry, pickup/kick/throw, dead-slot reuse, bomb rules, checksum and rollback.');
 
     const sizeResults=[];
     for(const mode of ['default','hd','8bit']){
       await A.hd.set(mode==='hd');const level=mode==='8bit'?A.CLASSIC_LEVEL:0;
       await A.tilesets.prepare(level);const g=game(A,level),p=g.players[0];
-      const normal=g.dropBomb(p,6,5,false);p.dis[A.DIS.CRACKPOOPS]=true;const b=g.dropBomb(p,7,5,false);p.dis.fill(false);
+      const normal=g.dropBomb(p,6,5,false);p.dis[A.DIS.POOPS]=true;const b=g.dropBomb(p,7,5,false);p.dis.fill(false);
       const s=canvas.width/A.W,probe=createCanvas(canvas.width,canvas.height),px=probe.getContext('2d'),original=A.gfx.frame;
       let calls=0;
       A.gfx.frame=function(ctx,ani,...args){

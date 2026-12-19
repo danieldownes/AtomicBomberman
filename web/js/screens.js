@@ -511,7 +511,7 @@
     // the match options after it keep it going, and the main menu brings MENU back
     enter() {
       this.sel = 0; this.err = null; this.errT = 0; this.cPresses = 0;
-      A.music('win');
+      A.music(AB.SETUP_MUSIC);
       if (AB.settings.assignKeyboard && !AB.setup.some(s => s.control.startsWith('key'))) AB.setup[0].control = 'key0';
     },
     key(k) {
@@ -714,6 +714,7 @@
   }
   function warmAudio() {
     A.predecode(100, 299); A.predecode(300, 363); A.predecode(1300, 1330); A.predecode(2700, 2799);
+    A.predecode(3350, 3399);
   }
 
   // between rounds: pick and load this round's sounds (each round gets a different handful)
@@ -839,6 +840,9 @@
         warmFlashes(M.players);
         warmAudio();
       }
+      // A Gold Bomberman prize can swap players during setup, before the
+      // first step clears those events. Announce it once even for team prizes.
+      if (this.g.events.some(e => e.t === 'snd' && e.lo === 3350)) A.playRange(3350, 3399, 1, this.sndKey('swap'));
     },
     key(k) {
       const M = AB.match;

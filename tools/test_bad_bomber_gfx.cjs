@@ -27,6 +27,10 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
       assert.deepEqual(Array.from(A.render.worldPoint(g,620,460)),[620,460],'Bad Bomber must not move or scale the arena boundary');
     }
     // Exercise the actual local setup control, including default selection and persisted changes.
+    let music;
+    A.audio.music=name=>{music=name;};A.audio.stopMusic=()=>{music=null;};
+    A.screens.go('players');const setupMusic=music;assert.equal(setupMusic,'win');
+    assert.equal(A.settings.badBomber,0);
     A.screens.go('options');const menu=A.screens.current();assert.equal(menu.items()[menu.sel].label,'START THE MATCH!');
     menu.sel=menu.items().findIndex(i=>i.label==='Bad Bomber');menu.key({code:'Enter'});assert.equal(A.settings.badBomber,1);assert.equal(JSON.parse(storage.get('ab_settings')).badBomber,1);
     menu.key({code:'ArrowRight'});assert.equal(A.settings.badBomber,2);menu.key({code:'ArrowLeft'});assert.equal(A.settings.badBomber,1);
@@ -103,14 +107,26 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     // Run the real host controls and round-setting serialization with an inert local transport.
     const netEnv={console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval,performance:{now:()=>0},location:{search:'',protocol:'file:',hostname:''},URLSearchParams,window:c.window};
     Object.assign(c,netEnv);c.window.addEventListener=()=>{};A.input.read=()=>0;
-    A.voice={};
+    A.voice={active:()=>false,remoteIds:()=>[]};
     Object.assign(A.audio,{PRESETS:['extended'],VARIETY:['normal'],VARIETY_LABEL:{normal:'Normal'}});
     for(const name of ['net','netplay','netscreens'])vm.runInContext(fs.readFileSync(path.join(root,'web/js',name+'.js'),'utf8'),c,{filename:name+'.js'});
     A.netplay.room={host:true,me:'host',n:1,members:[{id:'host',name:'Host',players:[{name:'Human',color:0,control:'key0'}]}],ais:2,teams:'off',aiLevel:'hard',aiLevels:['hard','hard']};
+    let published;
+    A.netplay.room.probes=[{open:true,send:m=>{published=m.info.settings;}}];
+    A.netplay.room.say=()=>{};
+    music=null;A.screens.go('room');assert.equal(music,setupMusic);
+    A.screens.current().musicKey();assert.equal(music,null);
+    A.screens.go('room');assert.equal(music,null);
+    A.screens.current().musicKey();assert.equal(music,setupMusic);
     A.screens.go('netsetup');const host=A.screens.current();host.sel=host.items().findIndex(i=>i.label==='Bad Bomber (humans)');assert.ok(host.sel>=0);
-    let published;A.netplay.refreshRoom=()=>{published=A.netplay.matchSettings();};
-    A.settings.badBomber=0;host.key({code:'Enter'});assert.equal(published.badBomber,1);assert.equal(JSON.parse(storage.get('ab_settings')).badBomber,1);
-    host.key({code:'ArrowRight'});assert.equal(A.netplay.makeRound(0).sim.badBomber,2);
+    assert.equal(music,setupMusic);assert.equal(host.items()[host.sel].value,'Super');
+    assert.equal(published.badBomber,2);assert.equal(A.netplay.makeRound(1).sim.badBomber,2);
+    for(const mode of [0,1,2]){
+      host.key({code:mode===0?'Enter':'ArrowRight'});
+      assert.equal(published.badBomber,mode);assert.equal(A.netplay.makeRound(1).sim.badBomber,mode);
+      const saved=JSON.parse(storage.get('ab_settings'));
+      assert.equal(saved.netBadBomber,mode);assert.equal(saved.badBomber,1,'Local setting remains independent');
+    }
     A.screens.render(canvas.getContext('2d'));save('network-settings',canvas);
     fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas:25,fullSizeArena:true,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
     console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, 25 full-size arena renders, enlarged carts, file:// remaps and local/network controls.');

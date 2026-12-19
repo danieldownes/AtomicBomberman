@@ -73,14 +73,17 @@ moving, stopping at the end of a list (a single press goes round from the last i
 first). The long lists (Options, Schemes, Sounds & Voices, Gameplay Music, the manual) also take
 PgUp/PgDn and Home/End, glide as they scroll, and show a scrollbar when they don't fit.
 
-### CRACKPOOPS bombs
+### Disease effects
 
-Bombs laid while the fast, continuous-bomb-laying disease (`CRACKPOOPS`) is active use
-poop-styled artwork in Default, HD and 8-bit graphics. Each bomb keeps its appearance
-after the disease ends, including when picked up, kicked or thrown. Ordinary `POOPS`
-uses the usual bomb art. Fuse, range, damage and special bomb rules are unchanged.
+Poops and Crack Poops both make human and computer players drop poop-shaped bombs
+in Default, HD and 8-bit graphics. Crack Poops also speeds the player up. Each bomb
+keeps its appearance after the disease ends, including when picked up, kicked or
+thrown. Fuse, range, damage and special bomb rules are unchanged.
 HD uses higher-resolution artwork at the same logical size, fitting within one grid cell
 even when the game is displayed at 4K.
+
+With voices enabled, a pickup that includes Swap plays a spoken “Swap!” once,
+even when it comes with two other diseases.
 
 ## Gold Bomberman
 
@@ -96,8 +99,10 @@ game-sized effect. It is cosmetic and does not alter the simulation or its rando
 ## Bad Bomber
 
 Local Play > Arena & Match > **Bad Bomber** and the network host's **Match settings**
-offer **Off**, **On** and **Super**. Off is the default. The setting applies to human
-players in battle games, including teams; computer players and campaigns do not use it.
+offer **Off**, **On** and **Super**. Local play defaults to **Off** and network play
+defaults to **Super**. The game remembers each choice separately. Bad Bomber applies
+to human players in battle games, including teams. Computer players and campaigns do
+not use it.
 
 With On, a defeated human returns after one second in a hover cart outside the arena.
 Use Left/Right along the top and bottom, and Up/Down along the sides, turning at the

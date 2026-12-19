@@ -681,14 +681,14 @@
     help: 'portnet',
     enter() {
       this.err = null; this.errT = 0; SC.netVolumes(true);
-      NP.leaveLobby(); NM.chatMusic('menu');
+      NP.leaveLobby(); NM.chatMusic(AB.SETUP_MUSIC);
       if (NP.room && NP.room.host) { NP.room.inGame = false; NP.setState('waiting'); }
       // the host starts on START, a member on Voice and sound
       const rows = this.rows();
       const own = this.sel !== undefined && rows[this.sel] && (NP.room && NP.room.host ? true : MEMBER_ROWS.includes(rows[this.sel].k));
       if (!own) this.sel = rows.findIndex(r => r.k === (NP.room && NP.room.host ? 'start' : 'voice'));
     },
-    musicKey() { NM.toggleChatMusic('menu'); },
+    musicKey() { NM.toggleChatMusic(AB.SETUP_MUSIC); },
     // members see the host's lines greyed out; they can look at the line-up and open their own settings
     rows() {
       const r = [{ k: 'ais' }, { k: 'lineup' }, { k: 'setup' }, { k: 'names' }, { k: 'voice' }];
@@ -1013,7 +1013,7 @@
         { label: lbl(261, 'Diseases Can Be Destroyed'), value: yn(S.diseasesDestroyable), change: tog('diseasesDestroyable') },
         { label: lbl(262, 'Lost net players revert to AIs'), value: yn(S.lostNetToAI), change: tog('lostNetToAI') },
         { label: lbl(256, 'Gold Bomberman'), value: yn(S.goldBomberman), change: tog('goldBomberman') },
-        { label: 'Bad Bomber (humans)', value: ['Off', 'On', 'Super'][S.badBomber || 0], change: d => { S.badBomber = ((S.badBomber || 0) + d + 3) % 3; } },
+        { label: 'Bad Bomber (humans)', value: ['Off', 'On', 'Super'][S.netBadBomber], change: d => { S.netBadBomber = (S.netBadBomber + d + 3) % 3; } },
         // sounds: the host's choice for everyone, and every computer picks the same takes
         { label: 'Sounds (everyone)', value: A.PRESET_LABEL[NP.soundProfile().preset], change: (d) => { const P = A.PRESETS; S.netVoices = P[(P.indexOf(NP.soundProfile().preset) + d + P.length) % P.length]; } },
         { label: 'Sound variety (everyone)', value: A.VARIETY_LABEL[NP.soundProfile().variety], change: (d) => { const P = A.VARIETY; S.netVariety = P[(P.indexOf(NP.soundProfile().variety) + d + P.length) % P.length]; } },

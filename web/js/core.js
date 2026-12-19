@@ -119,6 +119,7 @@ window.AB = window.AB || {};
   AB.BEDROCK_LEVEL = AB.CLASSIC_LEVEL + 1;
   AB.LEVELS = AB.BEDROCK_LEVEL + 1;
   AB.levelName = (n) => (n === AB.CLASSIC_LEVEL ? 'Classic (8-bit)' : n === AB.BEDROCK_LEVEL ? 'Bedrock' : AB.msg(150 + n, 'Level ' + n));
+  AB.SETUP_MUSIC = 'win';                // SOUNDLST 1020, local and network match setup
   // (Bedrock has no music of its own: it borrows the Mine Shaft track)
   AB.LEVEL_MUSIC = ['grnacres', 'generic', 'hockey', 'pyramid', 'mineshft', 'battle', 'gieger', 'haunted', 'ocean', 'swamp', 'sewer', 'classic', 'mineshft'];
   // tracks that can be ticked for gameplay (Options > Gameplay Music); the menu/title themes are
@@ -151,6 +152,7 @@ window.AB = window.AB || {};
       winByKills: false,
       goldBomberman: false,
       badBomber: 0,                        // 0 off, 1 human revenge carts, 2 Super (return on a cart kill)
+      netBadBomber: 2,                     // network hosts remember their own choice
       enclosement: AB.val(27, 1),           // 0 none .. 3 all the way
       scheme: 'basic',
       arenas: {},                           // arena index -> ticked; each round picks one of the ticked arenas

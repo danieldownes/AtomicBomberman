@@ -33,8 +33,8 @@ Default uses hard alpha and reduced colour precision; 8-bit uses seven flat colo
 two-pixel blocks and three pulse cels. HD keeps smooth alpha and existing pulse/lean
 transforms. The sprites keep their brown body and fuse colours.
 
-Only bombs laid while `AB.DIS.CRACKPOOPS` is active receive `poop: true` at placement.
-Ordinary `POOPS` keeps its existing bomb appearance. The flag stays with the bomb after
+Bombs laid while `AB.DIS.POOPS` or `AB.DIS.CRACKPOOPS` is active receive `poop: true`
+at placement for human and AI players. The flag stays with the bomb after
 cure, pickup, kicking or throwing, including when someone else holds it. Bomb types,
 fuses, explosion range and damage stay the same. The flag is saved/restored for rollback
 and included in the multiplayer checksum. Reusing a dead bomb slot cannot inherit it.

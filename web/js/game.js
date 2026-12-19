@@ -15,6 +15,7 @@
   const N = COLS * ROWS;
   const T_BLANK = 0, T_SOLID = 1, T_BRICK = 2;
   const PW = AB.PW, DIS = AB.DIS;
+  const hasPoops = p => p.dis[DIS.POOPS] || p.dis[DIS.CRACKPOOPS];
   const V = AB.val;
   const R = (frames) => Math.round(frames * TPR);        // reference frames -> ticks
 
@@ -367,11 +368,9 @@
         }
       }
 
-      let bits = p.inBits;
-      if (p.dis[DIS.POOPS] || p.dis[DIS.CRACKPOOPS]) bits |= AB.IN.BOMB;
-      const bombDown = !!(bits & AB.IN.BOMB), bombWas = !!(p.prevIn & AB.IN.BOMB);
+      const bits = p.inBits, poops = hasPoops(p);
+      const bombDown = poops || !!(bits & AB.IN.BOMB), bombWas = !!(p.prevIn & AB.IN.BOMB);
       const actDown = !!(bits & AB.IN.ACTION), actWas = !!(p.prevIn & AB.IN.ACTION);
-      const poops = p.dis[DIS.POOPS] || p.dis[DIS.CRACKPOOPS];
 
       // ---- movement ----
       let godir = this.chooseDir(p, bits);
@@ -643,13 +642,18 @@
     // The original only implements 9 (VALUELST has durations #130-#138); leprosy/invisible/duds
     // have sounds but are never handed out.
     infect(p, count) {
+      // Keep the first roll's sound draw in the seeded sequence. A Swap on any
+      // roll takes priority, with just one announcement per pickup.
+      let announce = -1;
       for (let k = 0; k < count; k++) {
         const d = this.rng.int(9);
-        if (k === 0) { if (this.rng.chance(3)) this.snd(3000 + d * 50, 3049 + d * 50); else this.snd(2300, 2599); }
-        if (d === DIS.SWAP) { this.swapPlayers(p); continue; }
+        if (k === 0 && this.rng.chance(3)) announce = d;
+        if (d === DIS.SWAP) { announce = d; this.swapPlayers(p); continue; }
         p.dis[d] = true;
         p.disT = R(V(130 + d, 300)); p.disFresh = K.DIS_FRESH;
       }
+      if (announce < 0) this.snd(2300, 2599);
+      else this.snd(3000 + announce * 50, 3049 + announce * 50);
       this.ev({ t: 'disease', slot: p.slot });
     }
     swapPlayers(p) {
@@ -719,8 +723,8 @@
         kind: p.pw[PW.JELLY] ? 2 : 0, motion: 0, dir: 0, acc: 0, stop: false,
         fly: null, holder: -1, dud: false, dead: false, dropTick: this.tick, anim: 0,
       };
-      // Capture appearance at placement, including automatic drops; ordinary POOPS keeps normal art.
-      if (p.dis[DIS.CRACKPOOPS]) b.poop = true;
+      // Keep the appearance set at placement, even after a cure or a throw.
+      if (hasPoops(p)) b.poop = true;
       // trigger: as many remote bombs as your bomb count, then back to normal (fcn.0041eb13)
       if (p.pw[PW.TRIGGER] && (p.trigUsed | 0) < this.maxBombs(p)) { b.kind = 1; p.trigUsed = (p.trigUsed | 0) + 1; }
       if (p.dis[DIS.SHORTFUZE]) b.fuse = Math.floor(b.fuse / 3);
@@ -734,7 +738,7 @@
       b.i = slot; this.bombs[slot] = b;
       this.bombAt[idx(x, y)] = slot;
       if (sound) this.snd(100, 101);
-      if (p.dis[DIS.POOPS] || p.dis[DIS.CRACKPOOPS]) this.snd(550, 554);
+      if (b.poop) this.snd(550, 554);
       return b;
     }
     kickBomb(b, dir, p) {

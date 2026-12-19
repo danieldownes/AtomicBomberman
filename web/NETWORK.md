@@ -40,10 +40,11 @@ needs no server of its own, so it works from GitHub Pages as it is.
   * **Match settings**: the local Arena & Match choices, plus the gameplay options a network match
     uses. These are the arenas, ticked schemes (with presets; the host picks one for each round), wins or kills needed, play time, random start, conveyor
     speed, stomped bombs, enclosement depth, destroyable diseases, "Lost net players revert to
-    AIs" and Gold Bomberman.
+    AIs", Gold Bomberman and Bad Bomber.
   * **Start the match**: at least two players are needed, and with teams someone on each.
-* Everyone in the room sees the settings change as the host picks them. The settings are the host's
-  own Options too, so they carry over to local play.
+* Everyone in the room sees the settings change as the host picks them. Most settings carry
+  over to local play. **Bad Bomber** defaults to **Super** in network games and remembers
+  the host's choice separately from local play.
 
 **Match**
 
@@ -70,8 +71,9 @@ needs no server of its own, so it works from GitHub Pages as it is.
 * **Names and colours** (Room > Names and colours, everyone): change this computer's name, your
   players' names and colours without leaving the room. Everyone sees the change; a match in
   progress keeps its names until it ends. Keyboards and joysticks can only change in the lobby.
-* **Music in the room and on the results** (M there): off, so you can talk, and back on. The game
-  itself keeps its music. Personal, remembered.
+* The room plays the same music as local match setup. Press **M** in the room or on the
+  results screen to toggle music on both screens. The game remembers your choice and
+  keeps playing the arena music during matches.
 * **F9** shows input delay, corrections and stalls. Compare the two players' readings during a hitch.
   * **Auto send** shows the route carrying your inputs. **Direct** and **relay** show the
     measured round trips in milliseconds. A dash means there is no recent reply. If the
