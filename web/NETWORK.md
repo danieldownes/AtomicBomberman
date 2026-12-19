@@ -73,8 +73,10 @@ needs no server of its own, so it works from GitHub Pages as it is.
 * **Music in the room and on the results** (M there): off, so you can talk, and back on. The game
   itself keeps its music. Personal, remembered.
 * **F9** shows input delay, corrections and stalls. Compare the two players' readings during a hitch.
-  * **Game** measures the round trip over the input channel. **Control** measures the separate
-    reliable host connection. A TURN route shows **relay** and the transport when available.
+  * **Auto send** shows the route carrying your inputs. **Direct** and **relay** show the
+    measured round trips in milliseconds. A dash means there is no recent reply. If the
+    other computer picked a different path, **receive** shows it. **Control** measures the
+    separate reliable host connection. When only one channel is available, **game** shows its ping.
   * **Input gap p95/max** shows the 95th percentile of the last 120 gaps and the largest gap
     between advancing direct packets this round. **Age** measures time since the last such
     packet. A growing send queue means the browser is still sending older traffic.
@@ -82,9 +84,8 @@ needs no server of its own, so it works from GitHub Pages as it is.
     A long frame with a short loop gap means the game kept sending inputs between draws.
   * **Via host** means another guest's direct inputs have gone quiet. **Reliable** means the
     incoming game path is unconfirmed. **Backup** means the other end has yet to confirm ours.
-  * With a compulsory VPN, keep it connected and try the regular link first. Compare a second
-    round with everyone using [relay only](https://danieldownes.github.io/AtomicBomberman/web/?ice=relay).
-    Compare stalls and input gaps with the same host. The VPN route still contributes to latency.
+  * With a compulsory VPN, keep it connected and use the [regular game link](https://danieldownes.github.io/AtomicBomberman/web/).
+    The game tests both paths automatically. Direct here means without TURN. The VPN still applies.
 * Between rounds only the host continues to the next round. The others see "Waiting for the
   host...". If they press bomb anyway, they get the original's "not allowed" sound, and the host
   and the rest hear it too, with a "!" marker (and the count) by that computer's players. From the
@@ -184,9 +185,8 @@ needs no server of its own, so it works from GitHub Pages as it is.
     GitHub Pages. Setup is in `cloudflare/README.md`.
   * Or Metered's [Open Relay](https://www.metered.ca/tools/openrelay/): 20 GB a month on a free
     account, with its key in the public `js/netconfig.js`.
-  * Once a relay is set up, the lobby says "relay ready".
-  * A relayed computer uses about 55 MB per hour of play (7-8 KB/s each way). Only computers that
-    can't link directly use the relay.
+  * The lobby shows "auto route" when automatic comparisons are available. Even if direct wins,
+    a small amount of relay traffic keeps the alternate path measured and ready.
 
 Checked from a home connection in October 2026: the PeerJS server answered in about 3 seconds, and two
 browsers on one machine connected in under a second. These are shared community services with no
@@ -205,13 +205,23 @@ with "Could not reach the room host (a strict network may need a relay)."
   * A host answers with the room's info and then pushes updates every second.
   * If nobody holds the id, the server reports `peer-unavailable` and the room shows as empty.
     That takes about 5 seconds, so a room reads "checking..." at first. Enter works on it anyway.
-* **Connections.** Between each member and the host there are two data channels:
+* **Connections.** Each member has a reliable connection to the host and one or two game channels.
   * a reliable, ordered one for JSON messages (room state, pings, round start, drops, checksums,
     nudges). The host relays these to the others, as with the original's IPX host;
-  * a **game channel** for the input packets: binary (`serialization: 'raw'`), unordered and never
+  * The **game channels** carry input packets, binary (`serialization: 'raw'`), unordered and never
     resent (`maxRetransmits: 0`; PeerJS's own "unreliable" only drops the ordering, so the port
     sets this on unordered channels). A resent input would come too late to matter, and every packet
     repeats all inputs the others haven't confirmed, so a lost one costs nothing.
+  * **Automatic route selection** runs separately for each player pair and each direction.
+    When both ends support it, they open a STUN-only path and a TURN-only path in parallel.
+    The first open path can carry inputs immediately. Five-byte probes measure both paths
+    during the first second and approximately once a second thereafter. The spare carries probes
+    only. Control messages and voice chat keep their existing WebRTC connections.
+  * The selector considers the last ten probes, penalizing slow replies and missed echoes.
+    With at least three samples per path it requires two consecutive wins to switch. A relay
+    must improve the score by at least 6 ms. Direct wins within 3 ms of a tie. A five-second
+    hold prevents rapid changes. A closed, congested or unresponsive route can fail over sooner.
+    A missing relay login or a manual ICE override keeps the single game channel.
   * Members also open game channels to each other (a mesh: of each pair, the one that joined first
     calls). The host forwards each direction until the recipient reports three advancing packets
     in a row. Reports change immediately after a gap over 125 ms, refresh every 500 ms and
@@ -235,9 +245,9 @@ with "Could not reach the room host (a strict network may need a relay)."
 
 | Message | Direction | Purpose |
 |---|---|---|
-| `hello {v, role, name, players, peer, cid}` | to host | probe the room, or ask to join (`cid`: this browser's id, to rejoin a match it dropped out of) |
+| `hello {v, role, name, players, peer, cid, auto}` | to host | probe or join, with browser ID for rejoining and support for automatic routes |
 | `room {info}` | host to members and probes | state, host, members, pings, settings (every second and on change) |
-| `welcome {id}` / `reject {reason}` | host to joiner | accepted, or why not (version, in a game, full) |
+| `welcome {id, auto}` / `reject {reason}` | host to joiner | member ID and host route support, or the reason for rejection |
 | `ping {ts}` / `pong {ts}` | host and member | round trip every second; the shown ping is smoothed |
 | `start {cfg}` | host to members | one round: number, seed, arena, rules, players (slot, key, name, owner computer, team, AI and skill), computers, input delay, rollback limit, in round 1 the Gold Bomberman prize, and from round 2 the scores so far |
 | `ready {round}` | member to host | arena loaded |
@@ -311,7 +321,7 @@ late. Now it uses **rollback**, the way fighting games do it:
   skips an occasional frame, one that has fallen behind (a background tab, a hiccup) runs extra
   ticks, so all run at 60 ticks a second together.
 * **Game pings** use a separate five-byte packet with a type (4 request or 5 echo) and a
-  32-bit millisecond timestamp. These never count towards input delivery.
+  32-bit probe ID. Each sender times the echo locally. These never count towards input delivery.
 * **Input packets** use type 1 for original inputs, 2 for forwarded or backup copies and 3 for
   a resend after the round. The binary layout is
   `u8 type, u8 round, u8 source, u8 computers, u32 sender's tick`, then per computer
@@ -353,7 +363,7 @@ Most of the held frames come at the start of a round, during the 3-2-1, while th
 
 ## Relay and server settings
 
-Edit `js/netconfig.js`. It ships empty, and the file has examples.
+Edit `js/netconfig.js`. The published game uses the Cloudflare Worker, and the file has examples.
 
 **Cloudflare relay.** After following `cloudflare/README.md`, set:
 

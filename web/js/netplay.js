@@ -5,9 +5,9 @@
 //    direct route exists. (PeerJS's own default TURN hosts no longer exist, so they aren't used.)
 //
 // Three fixed rooms. The first computer to enter a room becomes its host by claiming the room's
-// well-known peer id; others connect to that id. Two connections per pair of computers:
+// well-known peer id; others connect to that id. Each host-member pair has:
 //  - a reliable one (JSON): room state, pings, round start/ready/go, drops, checksums; the host relays it,
-//  - a game channel (binary, unordered, never resent: a late input is worthless, and every packet
+//  - game channels (binary, unordered, never resent: a late input is worthless, and every packet
 //    repeats what the others haven't confirmed yet) carrying the inputs of js/net.js. Members also open
 //    game channels to each other (mesh). The host forwards packets until the receiver confirms that
 //    fresh direct inputs are arriving, and resumes if a channel goes quiet.
@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 6;       // Directional receipt reports and game-channel probes.
+  NP.PROTO = 7;       // Negotiate separate direct and TURN game channels.
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original
@@ -72,6 +72,17 @@
       try { ice = ice.concat(await fetchTurn(C.turnCredentialsUrl)); NP.relay = 'relay'; iceAt = now(); }
       catch (e) { console.warn('TURN credentials:', e.message); if (NP.relay !== 'relay') NP.relay = 'relay failed'; }
     }
+  }
+  const iceMode = () => (AB.params || new URLSearchParams(location.search)).get('ice');
+  NP.autoRoutes = () => NP.relay === 'relay' && !['relay', 'none'].includes(iceMode()) &&
+    typeof window.RTCPeerConnection?.prototype?.setConfiguration === 'function';
+  // Only automatic game channels get restricted ICE configurations. Both ends
+  // must agree so that a TURN candidate cannot leak into a direct measurement.
+  function gameConfig(path) {
+    if (path === 'relay') return { iceServers: ice, iceTransportPolicy: 'relay' };
+    const iceServers = ice.map(s => ({ urls: [].concat(s.urls || []).filter(u => /^stuns?:/.test(u)) }))
+      .filter(s => s.urls.length);
+    return { iceServers, iceTransportPolicy: 'all' };
   }
   // ?ice=relay sends everything through the relay (to check it works: two tabs then connect only through it)
   const rtcConfig = () => {
@@ -403,7 +414,7 @@
       rejoin: [...(room.departed || new Map()).keys()].map(NP.cidTag),
       roster: NP.roster(room).map(p => ({ key: p.key, name: p.name, color: p.color, team: p.team, ai: p.ai, aiLevel: p.aiLevel, owner: p.owner })),
       ver: AB.VERSION.text, commit: AB.VERSION.commit,
-      members: room.members.map(m => ({ id: m.id, name: m.name, peer: m.peer, ping: Math.round(m.ping || 0),
+      members: room.members.map(m => ({ id: m.id, name: m.name, peer: m.peer, auto: m.auto, ping: Math.round(m.ping || 0),
         voice: m.id === 'host' ? AB.voice.active() : !!m.voice, mic: m.id === 'host' ? AB.voice.mic : m.mic || '', muted: m.id === 'host' ? AB.voice.muted : !!m.muted, players: m.players.map(p => ({ name: p.name, color: cols[k++] })) })),
       settings: NP.matchSettings(),
     };
@@ -443,18 +454,18 @@
         if (reason) { c.send({ t: 'reject', reason }); setTimeout(() => c.close(), 500); return; }
         member = { id: back ? back.id : 'p' + Math.random().toString(36).slice(2, 8), name: String(m.name || 'Bomberman').slice(0, 20), cid: m.cid ? String(m.cid) : null,
                    players: (m.players || []).slice(0, 4).map(p => ({ name: String(p.name).slice(0, 20), control: String(p.control), color: AB.clamp(p.color | 0, 0, 9) })),
-                   ping: 0, conn: c, lastSeen: now(), ready: false, peer: typeof m.peer === 'string' ? m.peer : null, game: null };
+                   ping: 0, conn: c, lastSeen: now(), ready: false, peer: c.peer || (typeof m.peer === 'string' ? m.peer : null), auto: m.auto === true };
         room.members.push(member);
         if (back) {
           // same id as before, so it gets its old players (and their scores) back at the next round
           room.departed.delete(member.cid);
-          c.send({ t: 'welcome', id: member.id, rejoin: true });
+          c.send({ t: 'welcome', id: member.id, auto: NP.autoRoutes(), rejoin: true });
           room.say(member.name + ' is back (from the next round).');
           emit({ t: 'rejoined', member });
           sendRoom(room); return;
         }
         room.ais = Math.min(room.ais, NP.MAX_PLAYERS - humanCount(room));
-        c.send({ t: 'welcome', id: member.id });
+        c.send({ t: 'welcome', id: member.id, auto: NP.autoRoutes() });
         room.say(member.name + ' joined.');
         sendRoom(room); return;
       }
@@ -483,22 +494,33 @@
     });
     c.on('error', () => {});
   }
-  // a member's game channel to the host
-  function hostGameChannel(room, c) {
-    const id = c.metadata.id;
-    c.on('open', () => {
-      const member = room.members.find(m => m.id === id);
-      if (!member || NP.room !== room) { try { c.close(); } catch (e) {} return; }
-      if (member.game && member.game !== c) try { member.game.close(); } catch (e) {}
-      member.game = c;
-      probeGame(c);
+  // Bind incoming and outgoing game channels to the same per-opponent state.
+  // The two ends may choose different paths. Count incoming progress across
+  // both paths so a change of outgoing route never disables mesh forwarding.
+  function gameRoutes(room, link, auto, peerId) {
+    const routes = link.routes = new AB.net.GameRoutes({
+      dual: auto === true && NP.autoRoutes(), config: gameConfig,
+      dial: peerId && (path => {
+        if (NP.room !== room || room.closing || !L.peer || L.peer.destroyed || L.peer.disconnected) return;
+        const meta = { id: room.me, path };
+        if (link !== room) meta.room = room.n;
+        return L.peer.connect(peerId, GAME_OPTS(meta));
+      }),
+      listen: (c, handle) => c.on('data', recv(data => handle(toBytes(data)), true)),
+      receive: (b, leg) => {
+        if (NP.room !== room || !gameData(link, leg, b)) return;
+        if (room.host) hostGamePacket(room, link, b);
+        else if (AB.netmatch) AB.netmatch.onGamePacket(b);
+      },
     });
-    c.on('data', recv((d) => {
-      const member = room.members.find(m => m.id === id), b = toBytes(d);
-      if (member && member.game === c && b && gameData(c, b)) hostGamePacket(room, member, b);
-    }, true));
-    c.on('close', () => { const member = room.members.find(m => m.id === id); if (member && member.game === c) member.game = null; });
-    c.on('error', () => {});
+    routes.tick();
+    return routes;
+  }
+  function hostGameChannel(room, c) {
+    const member = room.members.find(m => m.id === c.metadata.id && m.id !== 'host');
+    if (!member || NP.room !== room || (c.peer && c.peer !== member.peer)) { c.close(); return; }
+    const routes = member.routes || gameRoutes(room, member, member.auto);
+    routes.attach(c, c.metadata.path);
   }
   // host: a member's input packet. Use it, and pass it on to the members it has no direct link with.
   function hostGamePacket(room, member, b) {
@@ -515,38 +537,15 @@
   // Only the receiving end can tell us that direct game inputs are arriving.
   const FRESH_MS = 125, REPORT_MS = 500, EXPIRE_MS = 1500;
   const queueBytes = c => c && c.dataChannel ? c.dataChannel.bufferedAmount || 0 : 0;
-  function sendRaw(c, bytes) {
-    // Every packet includes unacknowledged inputs. Avoid queuing stale copies.
-    if (!c || !c.open || queueBytes(c) > 4096) return false;
-    try { c.send(bytes); return true; } catch (e) { return false; }
-  }
-  function probeGame(c) {
-    if (!c || !c.open) return;
-    const ping = new Uint8Array(5);
-    ping[0] = 4;
-    new DataView(ping.buffer).setUint32(1, Math.floor(now()));
-    sendRaw(c, ping);
-  }
-  function gameData(c, b) {
-    if (b.length === 5) {
-      if (b[0] === 4) { const echo = b.slice(); echo[0] = 5; sendRaw(c, echo); }
-      else if (b[0] === 5) {
-        const rtt = (Math.floor(now()) - new DataView(b.buffer, b.byteOffset, 5).getUint32(1)) >>> 0;
-        if (rtt < 5000) {
-          c.gamePing = c.gamePing === undefined ? rtt : 0.75 * c.gamePing + 0.25 * rtt;
-          c.pingAt = now();
-        }
-      }
-      return false;
-    }
+  function gameData(link, leg, b) {
     if (b.length < 8 || (b[0] !== 1 && b[0] !== 2 && b[0] !== 3)) return false;
     const round = AB.netmatch?.session?.round;
     if (round !== undefined && b[1] !== round) return false;
     // Forwarded packets and reliable backups must never renew the direct path.
     if (b[0] === 1) {
       const t = now(), tick = new DataView(b.buffer, b.byteOffset, 8).getUint32(4);
-      let f = c.flow;
-      if (!f || f.round !== b[1]) f = c.flow = { round: b[1], run: 0, tick: -1, gaps: [], peak: 0 };
+      let f = link.flow;
+      if (!f || f.round !== b[1]) f = link.flow = { round: b[1], run: 0, tick: -1, gaps: [], peak: 0 };
       if (tick > f.tick) {
         const gap = t - f.at;
         if (f.at !== undefined) {
@@ -556,12 +555,13 @@
         }
         f.run = gap <= FRESH_MS ? f.run + 1 : 1;
         f.tick = tick; f.at = t;
+        link.incoming = leg;
       }
     }
     return true;
   }
-  const flowing = (c, round, t) => c && c.open && c.flow && c.flow.round === round &&
-    c.flow.run >= 3 && t - c.flow.at <= FRESH_MS;
+  const flowing = (link, round, t) => link?.incoming?.c.open && link.flow?.round === round &&
+    link.flow.run >= 3 && t - link.flow.at <= FRESH_MS;
   function receivePaths(link, m) {
     if (!Array.isArray(m.ids)) return;
     link.paths = { round: m.r, ids: new Set(m.ids.slice(0, NP.MAX_COMPUTERS)), at: now() };
@@ -572,8 +572,8 @@
   }
   function reportPaths(link, round, id, mesh) {
     const t = now(), ids = [];
-    if (flowing(link.game, round, t)) ids.push(id);
-    if (mesh) for (const l of mesh.values()) if (flowing(l.c, round, t)) ids.push(l.id);
+    if (flowing(link, round, t)) ids.push(id);
+    if (mesh) for (const l of mesh.values()) if (flowing(l, round, t)) ids.push(l.id);
     const key = round + '/' + ids.join('/');
     if (link.reportKey === key && t - link.reportAt < REPORT_MS) return;
     if (link.conn && link.conn.open) try {
@@ -584,7 +584,7 @@
   // Always keep probing the fast path. Until the other end confirms it, also
   // send at most one reliable copy per source per 50 ms. Resends always pass.
   function sendGameTo(link, b, sender = 'host') {
-    const sent = sendRaw(link.game, b);
+    const sent = link.routes?.send(b);
     if (sent && b[0] !== 3 && receiving(link, sender, b[1])) return;
     const c = link.conn, t = now(), last = link.backupAt || (link.backupAt = []);
     if (!c || !c.open || queueBytes(c) > 8192 || (b[0] !== 3 && t - last[b[2]] < 50)) return;
@@ -601,7 +601,7 @@
       emit({ t: 'memberLost', member, why });
     }
     try { member.conn.close(); } catch (e) {}
-    if (member.game) try { member.game.close(); } catch (e) {}
+    member.routes?.close();
     sendRoom(room);
   }
   function startHostTimers(room) {
@@ -610,7 +610,7 @@
       if (NP.room !== room) return;
       const t = now();
       for (const m of room.members.slice(1)) {
-        probeGame(m.game);
+        m.routes?.tick();
         if (m.conn && m.conn.open) try { m.conn.send({ t: 'ping', ts: t }); } catch (e) {}
         // gone quiet: no answer for 8 s, or no game input for 20 s while a round is running (between
         // rounds, on the results screen, nobody sends input, so only the pings count there)
@@ -631,12 +631,18 @@
       const c = L.peer.connect(NP.roomPeerId(n), { reliable: true, serialization: 'json', metadata: { role: 'join' } });
       room.conn = c;
       const to = setTimeout(() => room.fail(NP.relay === 'relay' ? 'Could not reach the room host.' : 'Could not reach the room host (a strict network may need a relay).'), 15000);
-      c.on('open', () => c.send({ t: 'hello', v: NP.PROTO, role: 'join', name: AB.settings.netName, players: localPlayers(), commit: AB.VERSION.commit, ver: AB.VERSION.text, peer: L.peer.id, cid: NP.clientId() }));
+      c.on('open', () => c.send({ t: 'hello', v: NP.PROTO, role: 'join', name: AB.settings.netName, players: localPlayers(), commit: AB.VERSION.commit, ver: AB.VERSION.text, peer: L.peer.id, cid: NP.clientId(), auto: NP.autoRoutes() }));
       c.on('data', recv((m) => {
         if (!m || typeof m !== 'object') return;
         room.lastSeen = now();
         if (m.t === 'reject') { clearTimeout(to); room.fail(m.reason); return; }
-        if (m.t === 'welcome') { clearTimeout(to); done = true; room.connecting = false; room.me = m.id; room.rejoin = !!m.rejoin; room.say(m.rejoin ? 'Back in room ' + n + ': you play again from the next round.' : 'Joined room ' + n + '.'); startMemberTimer(room); openHostGame(room); AB.voice.start(); voiceTip(room); res(room); return; }
+        if (m.t === 'welcome') {
+          clearTimeout(to); done = true; room.connecting = false; room.me = m.id; room.rejoin = !!m.rejoin;
+          room.say(m.rejoin ? 'Back in room ' + n + ': you play again from the next round.' : 'Joined room ' + n + '.');
+          startMemberTimer(room);
+          gameRoutes(room, room, m.auto, NP.roomPeerId(room.n));
+          AB.voice.start(); voiceTip(room); res(room); return;
+        }
         if (m.t === 'room') { room.info = m.info; room.state = m.info.state; room.members = m.info.members; room.ais = m.info.ais; room.aiLevel = m.info.aiLevel || 'hard'; room.teams = m.info.teams || 'off'; emit({ t: 'room' }); updateMesh(room); syncVoice(); return; }
         if (m.t === 'ping') { c.send({ t: 'pong', ts: m.ts }); return; }
         if (m.t === 'paths') { receivePaths(room, m); return; }
@@ -649,62 +655,56 @@
       c.on('error', () => {});
     }));
   }
-  // member: the game channel to the host (reopened if it closes)
-  function openHostGame(room) {
-    if (NP.room !== room || !L.peer || L.peer.destroyed) return;
-    const c = L.peer.connect(NP.roomPeerId(room.n), GAME_OPTS({ id: room.me }));
-    room.game = c;
-    c.on('open', () => probeGame(c));
-    c.on('data', recv((d) => { const b = toBytes(d); if (room.game === c && b && gameData(c, b) && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
-    const retry = () => { if (room.game === c) room.game = null; if (NP.room === room && !room.closing) setTimeout(() => { if (NP.room === room && !room.game) openHostGame(room); }, 3000); };
-    c.on('close', retry); c.on('error', () => {});
-    setTimeout(() => { if (room.game === c && !c.open) { try { c.close(); } catch (e) {} retry(); } }, 15000);
-  }
-  // member: direct game channels to the other members. Of each pair, the one that joined first calls.
+  // Of each pair of guests, only the earlier one dials. A rejoining
+  // computer can keep its player ID but have a different PeerJS connection.
   function updateMesh(room) {
     room.links = room.links || new Map();
     const list = room.members || [], i = list.findIndex(m => m.id === room.me);
     if (i < 0) return;
-    for (const [id, l] of room.links) if (!list.some(m => m.id === id)) { try { l.c.close(); } catch (e) {} room.links.delete(id); }
+    for (const [id, link] of room.links) {
+      if (list.some(m => m.id === id && m.peer === link.peer)) continue;
+      link.routes.close();
+      room.links.delete(id);
+    }
     list.forEach((m, j) => {
-      if (j <= i || m.id === 'host' || !m.peer || room.links.has(m.id) || !L.peer || L.peer.destroyed) return;
-      const last = (room.meshTried = room.meshTried || {})[m.id] || 0;
-      if (last && now() - last < 10000) return;
-      room.meshTried[m.id] = now();
-      addLink(room, m.id, L.peer.connect(m.peer, GAME_OPTS({ id: room.me, room: room.n })));
+      if (j <= i || m.id === 'host' || !m.peer || room.links.has(m.id)) return;
+      const link = { id: m.id, peer: m.peer };
+      room.links.set(m.id, link);
+      gameRoutes(room, link, m.auto, m.peer);
     });
   }
-  function addLink(room, id, c) {
-    room.links = room.links || new Map();
-    const old = room.links.get(id);
-    if (old && old.c !== c) try { old.c.close(); } catch (e) {}
-    const l = { c, id };
-    room.links.set(id, l);
-    c.on('open', () => probeGame(c));
-    c.on('data', recv((d) => { const b = toBytes(d); if (room.links.get(id) === l && b && gameData(c, b) && AB.netmatch) AB.netmatch.onGamePacket(b); }, true));
-    c.on('close', () => { if (room.links.get(id) === l) room.links.delete(id); });
-    c.on('error', () => {});
-    setTimeout(() => { if (room.links.get(id) === l && !c.open) { try { c.close(); } catch (e) {} } }, 15000);
-  }
-  // incoming direct game channel from another member of my room
   function meshAccept(c) {
     const md = c.metadata || {}, room = NP.room;
-    if (md.role !== 'game' || !room || room.host || md.room !== room.n || !(room.members || []).some(m => m.id === md.id)) { setTimeout(() => { try { c.close(); } catch (e) {} }, 100); return; }
-    addLink(room, md.id, c);
+    const member = room?.members?.find(m => m.id === md.id);
+    if (md.role !== 'game' || !room || room.host || room.closing || md.room !== room.n ||
+        !member || !member.peer || (c.peer && c.peer !== member.peer) ||
+        room.members.indexOf(member) >= room.members.findIndex(m => m.id === room.me)) {
+      c.close(); return;
+    }
+    room.links = room.links || new Map();
+    let link = room.links.get(md.id);
+    if (!link) {
+      link = { id: md.id, peer: member.peer };
+      room.links.set(md.id, link);
+      gameRoutes(room, link, member.auto);
+    }
+    link.routes.attach(c, md.path);
   }
   function closeGameLinks(room) {
     room.closing = true;
-    if (room.game) try { room.game.close(); } catch (e) {}
-    for (const l of (room.links || new Map()).values()) try { l.c.close(); } catch (e) {}
-    if (room.links) room.links.clear();
+    room.routes?.close();
+    if (room.links) {
+      for (const link of room.links.values()) link.routes.close();
+      room.links.clear();
+    }
   }
   function startMemberTimer(room) {
     clearInterval(roomTimer);
     room.lastSeen = now();
     roomTimer = setInterval(() => {
       if (NP.room !== room) return;
-      probeGame(room.game);
-      if (room.links) for (const l of room.links.values()) probeGame(l.c);
+      room.routes?.tick();
+      if (room.links) for (const l of room.links.values()) l.routes.tick();
       if (now() - room.lastSeen > 9000) { try { room.conn.close(); } catch (e) {} NP.room = null; emit({ t: 'hostLost' }); }
     }, 1000);
   }
@@ -716,6 +716,7 @@
     if (!room) return;
     if (room.host) {
       hostBroadcast(room, { t: 'end', reason: 'The host closed the room.' });
+      for (const member of room.members) member.routes?.close();
       // let the goodbye go out, then free the room's id (closePeer: no ghost reconnects)
       room.peer._abClosing = true;
       setTimeout(() => { for (const m of room.members) if (m.conn) try { m.conn.close(); } catch (e) {} closePeer(room.peer); }, 200);
@@ -788,9 +789,9 @@
     const room = NP.room; if (!room) return;
     for (const link of room.host ? room.members.slice(1) : [room]) {
       link.paths = link.reportKey = link.backupAt = null;
-      if (link.game) link.game.flow = null;
+      link.flow = link.incoming = null;
     }
-    if (room.links) for (const l of room.links.values()) l.c.flow = null;
+    if (room.links) for (const l of room.links.values()) l.flow = l.incoming = null;
   };
   // Reports travel over the independent control connection, including during stalls.
   NP.sendGame = function (b) {
@@ -804,24 +805,29 @@
     }
     if (b[0] === 1) reportPaths(room, b[1], 'host', room.links);
     sendGameTo(room, b, room.me);
-    if (room.links) for (const l of room.links.values()) sendRaw(l.c, b);
+    if (room.links) for (const l of room.links.values()) l.routes.send(b);
   };
   // for the F9 overlay: how this computer reaches each of the others
   NP.links = function () {
     const room = NP.room; if (!room) return [];
     const t = now(), round = AB.netmatch?.session?.round;
     return room.members.filter(m => m.id !== room.me).map(m => {
-      const mesh = !room.host && m.id !== 'host', link = room.host ? m : room;
-      const game = mesh ? room.links?.get(m.id)?.c : link.game;
-      const live = flowing(game, round, t), backup = !mesh && !receiving(link, room.me, round);
+      const mesh = !room.host && m.id !== 'host';
+      const link = room.host ? m : mesh ? room.links?.get(m.id) : room;
+      const routes = link?.routes, game = routes?.active?.c;
+      const live = flowing(link, round, t), backup = !mesh && !receiving(link, room.me, round);
       const via = mesh ? (live ? 'peer' : 'via host') : !live ? 'reliable' : backup ? 'backup' : 'game';
-      const conn = live ? game : mesh ? room.game : link.conn;
+      const conn = live ? game : mesh ? room.routes?.active?.c : link.conn;
       const control = room.host ? m.ping : mesh ? null : room.members.find(p => p.id === room.me)?.ping;
-      return { name: m.name, via, conn, control, ping: gamePing(game), queued: queueBytes(game) + queueBytes(mesh ? null : link.conn),
-        gap: gap95(game), peak: game?.flow?.peak, age: game?.flow ? t - game.flow.at : null };
+      const choice = routes?.paths.length === 2 ? {
+        send: routes.active?.path, receive: live ? link.incoming?.path : null,
+        direct: routes.ping(routes.legs.get('direct') || null), relay: routes.ping(routes.legs.get('relay') || null),
+      } : null;
+      return { name: m.name, via, conn, control, ping: routes?.ping(), choice,
+        queued: queueBytes(game) + queueBytes(mesh ? null : link.conn),
+        gap: gap95(link), peak: link?.flow?.peak, age: link?.flow ? t - link.flow.at : null };
     });
   };
-  const gamePing = c => c?.open && now() - c.pingAt < 4000 ? c.gamePing : null;
   function gap95(c) {
     const gaps = c?.flow?.gaps;
     if (!gaps?.length) return null;
@@ -896,8 +902,8 @@
     // input delay from the worst ping: a little delay saves a lot of corrections (js/net.js)
     // Prefer the game channel's echo. On a fast start, allow two ticks until we have a sample.
     const guests = room.members.slice(1);
-    const pings = guests.map(m => gamePing(m.game) ?? (m.ping || 100)).sort((a, b) => b - a), maxPing = pings[0] || 0;
-    const variable = guests.some(m => m.game?.flow?.gaps.length >= 30 && gap95(m.game) > 32);
+    const pings = guests.map(m => m.routes?.ping() ?? (m.ping || 100)).sort((a, b) => b - a), maxPing = pings[0] || 0;
+    const variable = guests.some(m => m.flow?.gaps.length >= 30 && gap95(m) > 32);
     const q = AB.params || new URLSearchParams(location.search);
     const base = maxPing < 80 ? 1 : maxPing < 200 ? 2 : maxPing < 350 ? 3 : 4;
     const delay = q.get('netdelay') ? AB.clamp(+q.get('netdelay') | 0, 0, 10) : Math.min(4, base + (variable ? 1 : 0));

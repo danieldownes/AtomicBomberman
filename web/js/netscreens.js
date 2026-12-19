@@ -115,9 +115,10 @@
     'Computers connect to each other directly (WebRTC), and the free',
     'PeerJS server introduces them. That is a shared public service,',
     'so now and then it may be slow or busy.',
-    'Most home connections can link directly. Some strict networks',
-    '(mobile data, offices, schools) need a relay server in between.',
-    'When one is set up, the lobby says "relay ready".',
+    'When the relay is ready, the game compares direct and relay',
+    'connections for each player. It switches if the other route',
+    'stays faster or the current one fails. Leave your VPN on.',
+    'Press F9 in a match to see both times and the selected route.',
   ].join('\n');
   const pingCol = (ms) => (ms < 80 ? GREEN : ms < 160 ? YELLOW : ORANGE);
   const fit = (t, w, font = 'font1') => { t = String(t); if (G.textWidth(t, font) <= w) return t; while (t.length > 1 && G.textWidth(t + '...', font) > w) t = t.slice(0, -1); return t + '...'; };
@@ -398,7 +399,15 @@
     const ms = n => n == null ? '-' : Math.round(n);
     for (const l of NP.links()) {
       const r = NP.routeOf(l.conn);
-      lines.push(`${fit(l.name, 90, 'font0')}  ${l.via} ${r?.route || ''}  game ${ms(l.ping)} ms  control ${ms(l.control || null)} ms`);
+      const name = fit(l.name, 90, 'font0'), choice = l.choice;
+      if (choice) {
+        const via = choice.receive && choice.receive !== choice.send ? 'receive ' + choice.receive : l.via;
+        lines.push(`${name}  auto send ${choice.send || 'checking'}  ${via}  control ${ms(l.control)} ms`);
+        const relay = choice.send === 'relay' && r?.route?.startsWith('relay/') ? r.route : 'relay';
+        lines.push(`  direct ${ms(choice.direct)} ms   ${relay} ${ms(choice.relay)} ms`);
+      } else {
+        lines.push(`${name}  ${l.via} ${r?.route || ''}  game ${ms(l.ping)} ms  control ${ms(l.control)} ms`);
+      }
       lines.push(`  input gap p95/max ${ms(l.gap)}/${ms(l.peak)} ms  age ${ms(l.age)} ms  queue ${l.queued} B`);
     }
     { const V = AB.voice; lines.push(`voice: ${!V.active() ? 'off' : (MIC_TEXT[V.mic] || V.mic) + (V.muted ? ', muted' : '') + ', hearing ' + V.remoteIds().filter(id => V.remoteState(id) === 'connected').length}${AB.audio.echoSafe() ? ', game sounds kept out' : ''}`); }
@@ -456,7 +465,7 @@
       U.panel(ctx, 30, 22, 580, 420, 0.82);
       U.centerText(ctx, 'NETWORK GAME', 34, YELLOW);
       const L = NP.lobby, S = AB.settings;
-      const relayNote = NP.relay === 'relay' ? '  -  relay ready' : NP.relay === 'relay failed' ? '  -  relay unavailable' : '';
+      const relayNote = NP.autoRoutes() ? '  -  auto route' : NP.relay === 'relay' ? '  -  relay ready' : NP.relay === 'relay failed' ? '  -  relay unavailable' : '';
       const st = L.status === 'online' ? ['Connected to the matchmaking server' + relayNote, NP.relay === 'relay failed' ? YELLOW : GREEN] : L.status === 'connecting' ? ['Connecting to the matchmaking server...', YELLOW]
         : L.status === 'error' ? [L.error || 'Offline', ORANGE] : ['Offline', GREY];
       G.text(ctx, st[0], 320, 58, st[1], 'font0', 1);

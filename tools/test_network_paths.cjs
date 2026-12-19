@@ -7,16 +7,26 @@ const peers = new Map();
 let time = 30000;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+class RTC {
+  setConfiguration(config) { this.config = config; }
+}
 class Channel extends EventEmitter {
   constructor(metadata) {
     super();
     this.metadata = metadata;
     this.dataChannel = { bufferedAmount: 0 };
+    this.peerConnection = new RTC();
     this.sent = [];
   }
   send(msg) {
     this.sent.push(msg);
     if (!this.silent) queueMicrotask(() => this.other.emit('data', structuredClone(msg)));
+  }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.emit('close');
+    this.other?.close();
   }
 }
 class Peer extends EventEmitter {
@@ -28,6 +38,7 @@ class Peer extends EventEmitter {
   }
   connect(id, { metadata }) {
     const a = new Channel(metadata), b = new Channel(metadata);
+    a.peer = id; b.peer = this.id;
     a.other = b; b.other = a;
     if (metadata.role !== 'probe') queueMicrotask(() => {
       peers.get(id).emit('connection', b);
@@ -39,13 +50,13 @@ class Peer extends EventEmitter {
 }
 function client(name) {
   const keys = new EventEmitter(), pads = [];
-  const window = { AB: { voice: {} }, addEventListener: keys.on.bind(keys), Peer };
+  const window = { AB: { voice: {} }, addEventListener: keys.on.bind(keys), Peer, RTCPeerConnection: RTC };
   const noop = () => {};
   const ctx = vm.createContext({ window, performance: { now: () => time }, console,
     URLSearchParams, location: { search: '' }, Uint8Array, ArrayBuffer, DataView,
     navigator: { getGamepads: () => pads }, setInterval: noop, clearInterval: noop,
     setTimeout: noop, clearTimeout: noop });
-  for (const file of ['data/gamedata.js', 'js/core.js', 'js/input.js', 'js/net.js', 'js/netplay.js']) {
+  for (const file of ['data/gamedata.js', 'js/core.js', 'js/input.js', 'js/net.js', 'js/netroutes.js', 'js/netplay.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../web', file), 'utf8'), ctx, { filename: file });
   }
   const { AB } = window, np = AB.netplay;
@@ -55,7 +66,7 @@ function client(name) {
     AI: { LEVELS: ['hard'] }, voice: { active: () => false, start: noop, remoteIds: () => [] },
     audio: { PRESETS: ['extended'], VARIETY: ['normal'], unlock: noop },
   });
-  return { AB, np, keys, pads };
+  return { AB, np, keys, pads, ctx };
 }
 function clock() {
   return { players: [{}, {}, {}], tick: 0, events: [],
@@ -98,6 +109,101 @@ function inputs({ AB, keys, pads }) {
   assert.equal(read('joy'), AB.IN.BOMB);
   assert.equal(read('joy'), 0);
 }
+// Feed actual five-byte echo packets into both ends of the chooser with a
+// virtual clock. No network service or randomness is involved.
+function routeTimings(Routes) {
+  const direct = new Channel(), relay = new Channel();
+  direct.silent = relay.silent = true;
+  const set = new Routes({ dual: true, config: name => name, listen: (c, handler) => c.on('data', handler),
+    receive: () => assert.fail('probe reached rollback') });
+  for (const [name, c] of [['direct', direct], ['relay', relay]]) {
+    set.attach(c, name); c.open = true; c.emit('open');
+  }
+  function measure(d, r) {
+    const t = time;
+    set.tick();
+    for (const [c, delay] of [[direct, d], [relay, r]].sort((a, b) => a[1] - b[1])) {
+      if (delay == null) continue;
+      const msg = c.sent.at(-1).slice();
+      assert.equal(msg[0], 4);
+      msg[0] = 5;
+      time = t + delay;
+      c.emit('data', msg);
+    }
+    time = t + 1000;
+  }
+  for (let i = 0; i < 7; i++) measure(28, 25);
+  assert.equal(set.active.path, 'direct', 'near ties should keep direct');
+  measure(420, 30); measure(25, 30);
+  assert.equal(set.active.path, 'direct', 'one delay spike must not cause a switch');
+  for (let i = 0; i < 10; i++) measure(270, 120);
+  assert.equal(set.active.path, 'relay');
+  const before = direct.sent.length;
+  assert.ok(set.send(Uint8Array.of(1, 2, 3)));
+  assert.equal(direct.sent.length, before, 'standby must not duplicate gameplay');
+  assert.equal(relay.sent.at(-1)[0], 1);
+  for (let i = 0; i < 14; i++) measure(20, 100);
+  assert.equal(set.active.path, 'direct', 'healthy direct connection recovers');
+  for (let i = 0; i < 12; i++) measure(i % 2 ? 20 : null, 100);
+  assert.equal(set.active.path, 'relay', 'loss outweighs a low RTT');
+  for (let i = 0; i < 4; i++) measure(40, null);
+  assert.equal(set.active.path, 'direct', 'silent channel must fail over');
+  measure(20, 25);
+  direct.dataChannel.bufferedAmount = 5000;
+  assert.ok(set.send(Uint8Array.of(1, 2, 3)));
+  assert.equal(set.active.path, 'relay', 'send queue must fail over');
+  direct.dataChannel.bufferedAmount = 0;
+  relay.close();
+  assert.equal(set.active.path, 'direct');
+  set.close();
+  assert.equal(set.legs.size, 0);
+  assert.ok(!direct.open);
+}
+
+async function automatic() {
+  peers.clear();
+  const clients = ['Host', 'A', 'B'].map(client);
+  const [host, a, b] = clients.map(c => c.np);
+  for (const { np, ctx } of clients) {
+    ctx.window.AB_NET_CONFIG = { turnCredentialsUrl: 'offline' };
+    ctx.AbortController = AbortController;
+    ctx.fetch = async () => ({ ok: true, json: async () => ({ iceServers: [
+      { urls: ['stun:example.test', 'turn:example.test'], username: 'demo', credential: 'demo' },
+    ] }) });
+    await np.refreshIce();
+    assert.ok(np.autoRoutes());
+  }
+  await host.join(1);
+  for (const np of [a, b]) {
+    await np.enterLobby();
+    np.lobby.rooms[0].state = 'waiting';
+    await np.join(1); await flush();
+  }
+  const mesh = a.room.links.get(b.room.me).routes;
+  for (const routes of [host.room.members[1].routes, a.room.routes, mesh, b.room.links.get(a.room.me).routes]) {
+    const direct = routes.legs.get('direct').c.peerConnection.config;
+    const relay = routes.legs.get('relay').c.peerConnection.config;
+    assert.equal(direct.iceTransportPolicy, 'all');
+    assert.ok(direct.iceServers.length && direct.iceServers.every(s => s.urls.every(u => /^stun:/.test(u))));
+    assert.equal(relay.iceTransportPolicy, 'relay');
+    assert.ok(relay.iceServers.some(s => s.urls.includes('turn:example.test')));
+  }
+  const status = a.links().find(l => l.name === 'B');
+  assert.equal(status.choice.send, 'direct');
+  assert.equal(status.choice.relay, 0);
+  mesh.legs.get('direct').c.close();
+  assert.equal(mesh.active.path, 'relay');
+  assert.equal(b.room.links.get(a.room.me).routes.active.path, 'relay');
+  time += 61000; mesh.tick(); await flush();
+  assert.ok(mesh.legs.get('direct').c.open, 'only the caller reconnects the spare');
+  for (const mode of ['none', 'relay']) {
+    clients[0].AB.params = new URLSearchParams('ice=' + mode);
+    assert.equal(host.autoRoutes(), false);
+  }
+  routeTimings(clients[0].AB.net.GameRoutes);
+  console.log('PASS direct and TURN isolation, mesh, overrides, delay, loss, congestion, failover and recovery');
+}
+
 async function run() {
   const clients = ['Host', 'A', 'B'].map(client);
   const [host, a, b] = clients.map(c => c.np);
@@ -130,12 +236,12 @@ async function run() {
     }
   }
   const [, ha, hb] = host.room.members;
-  const ab = a.room.links.get(b.room.me).c;
+  const ab = a.room.links.get(b.room.me).routes.active.c;
   const via = (np, name) => np.links().find(row => row.name === name).via;
-  const forwards = () => hb.game.sent.filter(p => p[0] === 2 && p[2] === 1).length;
+  const forwards = () => hb.routes.active.c.sent.filter(p => p[0] === 2 && p[2] === 1).length;
   await advance(30);
   assert.equal(via(b, 'A'), 'peer');
-  assert.equal(ha.game.gamePing, 0);
+  assert.equal(ha.routes.ping(), 0);
   const before = forwards();
   await advance(30);
   assert.equal(forwards(), before);
@@ -153,24 +259,24 @@ async function run() {
   ab.silent = false;
   await advance(30);
   assert.equal(via(b, 'A'), 'peer');
-  ha.game.silent = true;
+  ha.routes.active.c.silent = true;
   await advance(120);
   assert.equal(via(a, 'Host'), 'reliable');
   assert.equal(via(host, 'A'), 'backup');
-  ha.game.silent = false;
+  ha.routes.active.c.silent = false;
   await advance(30);
   assert.equal(via(host, 'A'), 'game');
-  const sent = a.room.game.sent.length;
-  a.room.game.dataChannel.bufferedAmount = 5000;
+  const channel = a.room.routes.active.c, sent = channel.sent.length;
+  channel.dataChannel.bufferedAmount = 5000;
   await advance(40);
-  assert.equal(a.room.game.sent.length, sent);
+  assert.equal(channel.sent.length, sent);
   assert.equal(via(host, 'A'), 'reliable');
-  a.room.game.dataChannel.bufferedAmount = 0;
+  channel.dataChannel.bufferedAmount = 0;
   await advance(30);
   assert.equal(via(host, 'A'), 'game');
   sessions[1].resend();
   await flush();
-  assert.ok(hb.game.sent.some(p => p[0] === 3 && p[2] === 1));
+  assert.ok(hb.routes.active.c.sent.some(p => p[0] === 3 && p[2] === 1));
   console.log('PASS input timing, taps, one-way mesh loss, reliable backup, queue pressure, recovery and resends');
 }
-run().catch(e => { console.error(e); process.exitCode = 1; });
+run().then(automatic).catch(e => { console.error(e); process.exitCode = 1; });
