@@ -155,7 +155,7 @@ window.AB = window.AB || {};
       netBadBomber: 2,                     // network hosts remember their own choice
       enclosement: AB.val(27, 1),           // 0 none .. 3 all the way
       scheme: 'basic',
-      arenas: {},                           // arena index -> ticked; each round picks one of the ticked arenas
+      arenas: {},                           // arena index -> ticked; played once each in shuffled order
       campaignProgress: {},                 // campaign file -> stages cleared
       playTime: AB.val(100, 150),           // seconds, 0 = infinite
       assignKeyboard: !!AB.val(14, 1),
@@ -183,10 +183,24 @@ window.AB = window.AB || {};
   // out the Hockey Rink and Aliens); the Arenas menu lets the player tick any set, including those two
   AB.arenaDefault = (i) => (i >= AB.CLASSIC_LEVEL ? true : !!AB.val(1150 + i, 1));
   AB.arenaOn = (S, i) => { const a = S.arenas || {}; return i in a ? !!a[i] : AB.arenaDefault(i); };
-  AB.pickArena = function (S) {
+  // Draw without replacement. Local matches and network hosts supply their own bag,
+  // so standalone draws (e.g. attract mode) never consume a match's arenas.
+  const standaloneBag = {};
+  AB.pickArena = function (S, bag = standaloneBag) {
     const ok = []; for (let i = 0; i < AB.LEVELS; i++) if (AB.arenaOn(S, i)) ok.push(i);
     if (!ok.length) for (let i = 0; i < AB.LEVELS; i++) ok.push(i);
-    return ok[Math.floor(Math.random() * ok.length)];
+    const key = ok.join(',');
+    if (bag.key !== key || !bag.remaining.length) {
+      bag.key = key;
+      bag.remaining = ok;
+    }
+    // On a refill, keep the previous arena in the bag but skip it for the first draw.
+    const left = bag.remaining;
+    const choices = left.length > 1 ? left.filter(i => i !== bag.last) : left;
+    const level = choices[AB.crand(choices.length)];
+    left.splice(left.indexOf(level), 1);
+    bag.last = level;
+    return level;
   };
   // ---- schemes (.SCH layouts): tick any number, each round plays one of the ticked ones ----
   // S.schemes = {key: true}; before this existed there was just S.scheme, which counts as the only tick

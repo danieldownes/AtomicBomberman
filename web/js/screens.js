@@ -591,10 +591,10 @@
   const schemeKeys = () => Object.keys(window.AB_DATA.schemes).sort();
   function arenaSummary(S) {
     const on = []; for (let i = 0; i < AB.LEVELS; i++) if (AB.arenaOn(S, i)) on.push(i);
-    if (on.length === AB.LEVELS) return 'All ' + AB.LEVELS + ' (random)';
+    if (on.length === AB.LEVELS) return 'All ' + AB.LEVELS + ' (shuffled)';
     if (on.length === 1) return AB.levelName(on[0]);
     if (!on.length) return 'All (none ticked)';
-    return on.length + ' of ' + AB.LEVELS + ' (random)';
+    return on.length + ' of ' + AB.LEVELS + ' (shuffled)';
   }
   // sample blocks preview (#730: x, y, 5 x 5 blocks) drawn with the arena's own tiles
   function arenaPreview(ctx, lvl, px, py, nx = 5, ny = 5) {
@@ -678,7 +678,7 @@
     return list;
   }
   function startMatch(demo) {
-    AB.match = { wins: {}, kills: {}, round: 0, players: demo ? demoPlayers() : activeSetup(), over: false, demo: !!demo, bonus: AB.nextBonus || null };
+    AB.match = { wins: {}, kills: {}, round: 0, arenaBag: {}, players: demo ? demoPlayers() : activeSetup(), over: false, demo: !!demo, bonus: AB.nextBonus || null };
     AB.nextBonus = null;
     nextRound();
   }
@@ -697,7 +697,7 @@
   function nextRound() {
     const M = AB.match; M.round++;
     // pick the arena now so the glue screen can load its picture along with this round's sounds
-    const level = AB.pickArena(AB.settings), scheme = AB.pickScheme(AB.settings);
+    const level = AB.pickArena(AB.settings, M.arenaBag), scheme = AB.pickScheme(AB.settings);
     SC.go('glue', { level, scheme, then: () => SC.go('game', { level, scheme }) });
   }
   AB.startMatch = startMatch;
@@ -824,7 +824,7 @@
       S.aiFinale = !arg.campaign;
       if (net) Object.assign(S, net.sim);
       // pick an arena: a campaign stage names one, otherwise one of the ticked arenas
-      let level = net ? net.level : arg.level !== undefined ? arg.level : AB.testLevel !== undefined ? AB.testLevel : AB.pickArena(S);
+      let level = net ? net.level : arg.level !== undefined ? arg.level : AB.testLevel !== undefined ? AB.testLevel : AB.pickArena(S, M.arenaBag);
       if (arg.scheme) S.scheme = arg.scheme;
       const scheme = window.AB_DATA.schemes[S.scheme] || window.AB_DATA.schemes.basic;
       const seed = net ? net.seed : (Math.random() * 0xffffffff) >>> 0;

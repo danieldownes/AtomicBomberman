@@ -892,6 +892,7 @@
     }
     // Resolve identity once for this match; keep its player/team prize in every round config.
     if (round === 1) {
+      room.arenaBag = {};   // only the host draws, clients receive the chosen level
       const gold = room.gold, p = gold && players.find(q => q.key === gold.key);
       room.matchGold = gold && room.teams !== 'off' && gold.team !== undefined
         ? { slot: p ? p.slot : -1, team: gold.team, pw: gold.pw }
@@ -922,6 +923,6 @@
     sim.aiFinale = true;           // only computer players left: fast walls (js/game.js updateAIFinale)
     // the host's sound preset and variety, for everyone (js/audio.js forceProfile)
     sim.sound = NP.soundProfile();
-    return { round, seed: (Math.random() * 0xffffffff) >>> 0, level: AB.pickArena(S), sim, players, delay, maxRollback, computers, aiLevel: room.aiLevel, bonus };
+    return { round, seed: (Math.random() * 0xffffffff) >>> 0, level: AB.pickArena(S, room.arenaBag), sim, players, delay, maxRollback, computers, aiLevel: room.aiLevel, bonus };
   };
 })(window.AB);

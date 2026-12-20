@@ -289,8 +289,10 @@ on top of each other: 8 computer players overlapped 3.6 % of the time (once for 
 
 ## Arenas
 
-Local Play > Arena & Match > **Arenas** has a tick box for every arena; each round is played in one
-of the ticked ones.
+Choose **Arenas** under Local Play > Arena & Match or the network host's Match settings.
+Each match shuffles the ticked arenas and plays each once before reshuffling. With more than
+one arena selected, the same arena never plays twice in a row, even across reshuffles.
+With just two selected, the first is random and they alternate after that.
 
 * *The Hockey Rink* and *Aliens* start unticked, because the original leaves them out of its
   random choice. Tick them to play them.

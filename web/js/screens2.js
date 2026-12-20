@@ -7,7 +7,7 @@
   const fit = (t, w, font = 'font1') => { t = String(t); if (G.textWidth(t, font) <= w) return t; while (t.length > 1 && G.textWidth(t + '...', font) > w) t = t.slice(0, -1); return t + '...'; };
 
   // ================================================================= ARENAS
-  // tick the arenas a match may use; each round picks one of them at random
+  // Tick the arenas to shuffle for local and network matches.
   const NOTE = { 2: 'left out of random by the original', 6: 'left out of random by the original' };
   SC.register('arenas', {
     help: 'options',
@@ -43,7 +43,7 @@
       U.glueDim(ctx, 6);
       U.panel(ctx, 24, 24, 592, 412, 0.7);
       U.centerText(ctx, 'ARENAS', 36, YELLOW);
-      G.text(ctx, 'Each round is played in one of the ticked arenas.', 320, 58, GREY, 'font0', 1);
+      G.text(ctx, 'Each ticked arena plays once before reshuffling.', 320, 58, GREY, 'font0', 1);
       const S = AB.settings, rows = this.rows();
       rows.forEach((row, i) => {
         const y = 78 + i * 20 + (row.lvl === undefined ? 6 : 0), sel = i === this.sel;
