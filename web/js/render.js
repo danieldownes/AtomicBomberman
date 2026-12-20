@@ -188,7 +188,7 @@
     }
     // players
     for (const p of g.players) {
-      if (!p.alive && (p.cart && p.cart.active || !p.dieAnim || deathDone(p))) continue;
+      if (!p.alive && (p.cart && p.cart.active || !p.dieAnim || deathDone(g, p))) continue;
       sprites.push({ y: p.y + (p.tramp ? 30 : 0), fn: () => { drawPlayer(ctx, g, p, t); drawGoldGlitter(ctx, g, p); } });
     }
     sprites.sort((a, b) => a.y - b.y);
@@ -239,7 +239,8 @@
       ctx.save(); ctx.imageSmoothingEnabled = !classic && !!(AB.hd && AB.hd.active());
       ctx.translate(Math.round(x), Math.round(y + Math.sin((t + p.slot * 9) / 12)));
       ctx.scale(AB.BAD_BOMBER.scale, AB.BAD_BOMBER.scale);
-      G.frame(ctx, classic ? 'badbomber8' : 'badbomber', dir * 4 + frame, 0, 0, color);
+      if (g.level === AB.BEDROCK_LEVEL) AB.miners.cart(ctx, g, p, dir, frame);
+      else G.frame(ctx, classic ? 'badbomber8' : 'badbomber', dir * 4 + frame, 0, 0, color);
       ctx.restore();
     }
   }
@@ -255,7 +256,8 @@
     return (mainSets = [...out]);
   };
 
-  function deathDone(p) {
+  function deathDone(g, p) {
+    if (g.level === AB.BEDROCK_LEVEL) return p.dieT >= AB.miners.deathLength(g, p);
     if (classic) return p.dieT > 11 * AB.TPR * 3 + 30;
     const n = G.seqLen('die green ' + p.dieAnim) || 40;
     return p.dieT > n * AB.TPR + 30;
@@ -276,17 +278,23 @@
 
   function drawPlayer(ctx, g, p, t) {
     if (p.returnShield > 0 && (t >> 2) % 2) return;
+    if (p.alive && p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return;
     const dn = AB.DIRNAME[p.dir];
     // a diseased player flashes black (white if they are black): one colour, not every colour in turn,
     // as each colour is more sprites to recolour, and recolouring mid-round holds up a network game for
     // everyone
     const sick = p.alive && p.disT > 0 && (t >> 2) % 2;
     let color = sick ? (p.color === 1 ? 0 : 1) : p.color;
+    if (g.level === AB.BEDROCK_LEVEL) {
+      AB.miners.draw(ctx, g, p, t, color);
+      if (p.alive && p.held >= 0) drawCarriedBomb(ctx, g, p, p.y - (p.tramp ? p.tramp.h : 0));
+      return;
+    }
     // team colours after a while (TEAM0.PCX white, TEAM1.PCX red), all but the head, which still shows
     // who it is (js/gfx.js), and flashes; all over in a death, and on the classic sprites, which only
     // have their heads coloured
     if (g.S.teamPlay && g.tick > AB.val(32, 40) * AB.TPR) { const team = p.team ? 2 : 0; color = p.alive && !classic ? [color, team] : team; }
-    if (classic) { if (p.alive && p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return; drawClassicPlayer(ctx, g, p, t, color, dn); return; }
+    if (classic) { drawClassicPlayer(ctx, g, p, t, color, dn); return; }
     if (!p.alive) {
       const name = 'die green ' + p.dieAnim;
       const n = G.seqLen(name) || 40;
@@ -294,7 +302,6 @@
       G.draw(ctx, name, st, p.x, p.y + p.dieY, color, 'steady');
       return;
     }
-    if (p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return;
     let y = p.y;
     if (p.tramp) {
       G.draw(ctx, 'shadow', 0, p.x, p.y + 14, -1, false);
@@ -307,22 +314,14 @@
     if (sp === 2) { G.draw(ctx, 'punch ' + dn, Math.floor(p.specialT / AB.TPR) + 1, p.x, y, color, 'steady'); return; }
     if (sp === 4) {
       G.draw(ctx, 'pickup ' + dn, Math.floor(p.specialT / AB.TPR), p.x, y, color, 'steady');
-      // the bomb follows the pickup curve (VALUELST #500-#506: forward, height pairs)
-      const b = g.bombs[p.held];
-      if (b && !b.dead) {
-        const curve = [AB.val(500, [12, 10]), AB.val(502, [25, 20]), AB.val(504, [25, 30]), AB.val(506, [12, 40])];
-        const k = Math.min(3, Math.floor(p.specialT / (AB.TPR * 2)));
-        const fwd = curve[k][0] * 0.5, h = curve[k][1];
-        drawHeldBomb(ctx, b, p.x + AB.DX[p.dir] * fwd, y + 17 + AB.DY[p.dir] * fwd * 0.6 - (h / 40) * 57);
-      }
+      drawCarriedBomb(ctx, g, p, y);
       return;
     }
     if (sp === 3) { G.draw(ctx, 'stand ' + dn, 0, p.x + ((t >> 1) % 2 ? 1 : -1), y, color, 'steady'); return; }
     if (p.held >= 0) {
       if (p.moving) G.draw(ctx, 'walkbomb ' + dn, Math.floor(p.walkPix / 3), p.x, y, color, 'steady');
       else G.draw(ctx, 'standbomb ' + dn, 0, p.x, y, color, 'steady');
-      const b = g.bombs[p.held];
-      if (b && !b.dead) drawHeldBomb(ctx, b, p.x, y - 40 + (p.moving ? ((p.walkPix >> 2) % 2) : 0));
+      drawCarriedBomb(ctx, g, p, y);
       return;
     }
     if (p.moving) { G.draw(ctx, 'walk ' + dn, Math.floor(p.walkPix / 3), p.x, y, color, 'steady'); return; }
@@ -334,6 +333,18 @@
       if (seq && st < seq.states.length) { G.draw(ctx, seq, st, p.x + 2, y + 19, color, 'steady'); return; }
     }
     G.draw(ctx, 'stand ' + dn, 0, p.x, y, color, 'steady');
+  }
+
+  function drawCarriedBomb(ctx, g, p, y) {
+    const b = g.bombs[p.held];
+    if (!b || b.dead) return;
+    if (p.special === 4) {
+      // The bomb follows the pickup curve (VALUELST #500-#506: forward, height pairs).
+      const curve = [AB.val(500, [12, 10]), AB.val(502, [25, 20]), AB.val(504, [25, 30]), AB.val(506, [12, 40])];
+      const k = Math.min(3, Math.floor(p.specialT / (AB.TPR * 2)));
+      const fwd = curve[k][0] * 0.5, h = curve[k][1];
+      drawHeldBomb(ctx, b, p.x + AB.DX[p.dir] * fwd, y + 17 + AB.DY[p.dir] * fwd * 0.6 - (h / 40) * 57);
+    } else drawHeldBomb(ctx, b, p.x, y - 40 + (p.moving ? ((p.walkPix >> 2) % 2) : 0));
   }
 
   function drawHeldBomb(ctx, b, x, yBottom) {
@@ -395,7 +406,8 @@
       const ny = L.stacked ? cy - LINE * ts / 2 : cy, sy = L.stacked ? cy + LINE * ts / 2 : cy;
       const sx = L.stacked ? tx : tx + (tw(name) + 6) * ts;
       ctx.globalAlpha = p.alive || p.cart && p.cart.active ? 1 : 0.5;
-      drawHead(ctx, p, x0 + iconW / 2, cy, iconH);
+      const portrait = g.level === AB.BEDROCK_LEVEL ? AB.miners.portrait : drawHead;
+      portrait(ctx, p, x0 + iconW / 2, cy, iconH);
       const say = (str, x, y, c, outline) => {
         ctx.save(); ctx.translate(x, y - 7 * ts); ctx.scale(ts, ts);
         if (outline) {

@@ -94,9 +94,16 @@
     const f = T.field(level);
     const ratio = (f.naturalWidth || f.width) / W;
     if (f.width && (f.complete === undefined || f.naturalWidth)) ctx.drawImage(f, OX * ratio, OY * ratio, nx * CW * ratio, ny * CH * ratio, px, py, nx * CW, ny * CH);
+    // Leave two short paths through the dirt for the miners in Bedrock's sample.
+    const miners = level === AB.BEDROCK_LEVEL && nx >= 5 && ny >= 5;
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      if (miners && ((y === 2 && (x === 1 || x === 2)) || (y === 4 && (x === 3 || x === 4)))) continue;
       const ch = (sc.rows[y] || '')[x];
       if (ch === '#' || ch === ':') T.draw(ctx, level, ch === '#' ? 'solid' : 'brick', 0, px + x * CW + CW / 2, py + y * CH + CH - 1);
+    }
+    if (miners) {
+      AB.miners.preview(ctx, px + 1.5 * CW, py + 3 * CH - 2, 6, 0);
+      AB.miners.preview(ctx, px + 3.5 * CW, py + 5 * CH - 2, 5, 1);
     }
     ctx.restore();
   };

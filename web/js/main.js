@@ -43,6 +43,11 @@
       }
       catch (e) { AB.settings.hdMode = false; AB.saveSettings(); console.warn(e.message); }
     }
+    // Direct arena previews skip the round loading screen that normally prepares the terrain.
+    if (params.get('test') && params.has('level')) {
+      const level = Number(params.get('level'));
+      if (Number.isInteger(level) && level >= 0 && level < AB.LEVELS) await AB.tilesets.prepare(level);
+    }
     // sounds load on demand (audio/clips); the menus need only a few right away
     AB.audio.configure(AB.settings);
     AB.menuSounds = AB.audio.loadMenuSounds();

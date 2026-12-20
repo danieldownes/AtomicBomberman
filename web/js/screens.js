@@ -702,7 +702,8 @@
   }
   AB.startMatch = startMatch;
 
-  function warmPlayer(p, settings) {
+  function warmPlayer(p, settings, level) {
+    if (level === AB.BEDROCK_LEVEL) { G.prewarm(['bombs', 'mflame'], p.color); return; }
     G.prewarm(['walk', 'stand', 'bombs', 'mflame', 'kick'], p.color);
     const team = [p.color, p.team ? 2 : 0];
     if (settings.teamPlay) G.prewarm(['walk', 'stand', 'kick'], team);
@@ -753,7 +754,7 @@
       this.playersReady = !AB.hd?.active();
       if (!this.playersReady) AB.hd.playersReady.then(() => { if (this.a === a) this.playersReady = true; });
       const teams = a.net ? !!(nc && nc.sim && nc.sim.teamPlay) : !!(AB.settings.teamPlay && !(M0 && M0.campaign));
-      this.heads = teams && a.level !== AB.CLASSIC_LEVEL ? AB.render.bombermanSets().slice() : [];   // (Classic: team colours all over)
+      this.heads = teams && a.level !== AB.CLASSIC_LEVEL && a.level !== AB.BEDROCK_LEVEL ? AB.render.bombermanSets().slice() : [];
       // then, quietly: the pictures the next screens show
       Promise.all([field, snd.effects]).then(() => {
         const M = AB.match, S = (M && M.S) || AB.settings, list = ['results', 'draw', 'winz'];
@@ -771,8 +772,8 @@
       this.t++;
       if (this.heads.length && G.prepareHeads(this.heads[0], 10)) this.heads.shift();
       else if (this.playersReady && !this.heads.length && this.warm.length) {
-        warmPlayer(this.warm.shift(), AB.match.S);
-        if (!this.warm.length) warmFlashes(AB.match.players);
+        warmPlayer(this.warm.shift(), AB.match.S, this.a.level);
+        if (!this.warm.length && this.a.level !== AB.BEDROCK_LEVEL) warmFlashes(AB.match.players);
       }
       const must = this.img && this.fx && this.playersReady && !this.heads.length && !this.warm.length;
       if (must && !this.all) this.extraT++;
@@ -839,8 +840,8 @@
       this.track = AB.gameTrack(S, level); this.musicOn = false; this.lastCount = undefined; this.goTick = undefined;
       A.stopMusic();
       if (!net) {
-        for (const p of M.players) warmPlayer(p, S);
-        warmFlashes(M.players);
+        for (const p of M.players) warmPlayer(p, S, level);
+        if (level !== AB.BEDROCK_LEVEL) warmFlashes(M.players);
         warmAudio();
       }
       // A Gold Bomberman prize can swap players during setup, before the

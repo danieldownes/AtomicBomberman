@@ -300,6 +300,9 @@ of the ticked ones.
 * *Bedrock* plays like Green Acres, with bedrock walls, grass floors and grass-topped dirt that
   crumbles in nine frames. Its textures load on first use. If the download fails, the round uses
   Green Acres' terrain and the next one tries again.
+  Miners wear their player colour on their shirt and headlamp band. Shorts are denim in free-for-all
+  rounds and white or red in team play. Defeated miners can burst into blocks, sink into lava,
+  get flattened by an anvil, float away as a ghost or turn into a chicken.
   Its theme, *Bedrock Boogie*, is a 72-bar techno loop made with [Suno](https://suno.com/terms)
   on the Free plan for personal, non-commercial use. Preview it in **Options > Gameplay Music**.
   Only Bedrock rounds can play it, including when shuffle is on.
@@ -427,6 +430,7 @@ js/screens2.js      Sounds & Voices browser, Arenas, Campaign Mode
 js/gfx.js, audio.js, input.js
 js/victory.js       one victory scene with independent winner/runner-up colours and cached palettes
 js/tilesets.js      the Bedrock arena's terrain: loading, previews and cached rendering
+js/bedrock.js       Bedrock miners, cached outfits, death animations and minecarts
 js/net.js           rollback session: prediction, re-simulation, time sync, checksums, drop-outs (see NETWORK.md)
 js/netplay.js       network rooms over PeerJS/WebRTC: hosting, joining, pings, relaying
 js/netscreens.js    the network lobby and room screens, and the match controller

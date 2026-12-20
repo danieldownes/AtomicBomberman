@@ -55,7 +55,7 @@ async function environment(saved = {}) {
   };
   vm.createContext(c);
   for (const file of ['data/gamedata.js', 'data/fonts.js', 'data/sprites.js', 'data/classic.js', 'data/badbomber.js', 'data/poopbombs.js',
-    'js/core.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
+    'js/core.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/bedrock.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
   const A = c.window.AB;
   A.audio = { setVolumes() {}, play() {}, PRESET_LABEL: { extended: 'Extended' }, preset: () => 'extended', isCustom: () => false };
   A.input = { layouts: [], takePresses: () => [] };
@@ -144,6 +144,60 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
       }
     }
     console.log(`PASS: all ${BR} original arenas match the previous renderer.`);
+
+    // All ten shirts retain the player's colour. Only the shorts change between teams,
+    // both during the countdown and after the normal arena's delayed team tint.
+    {
+      const g = game(A, BR);
+      const rgb = i => Array.from(A.PLAYER_RGB[i], x => Math.round(x * 2.55));
+      for (const teamPlay of [false, true]) for (const tick of [0, 240]) {
+        g.S.teamPlay = teamPlay; g.tick = tick;
+        const canvas = picture(currentDraw, g, tick), ctx = canvas.getContext('2d');
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
+        for (const p of g.players) {
+          assert.deepEqual(pixel(p.x - 3, p.y - 5), rgb(p.color), 'shirt ' + p.color);
+          assert.deepEqual(pixel(p.x + 4, p.y + 5), teamPlay ? rgb(p.team ? 2 : 0) : [64, 83, 141], 'shorts ' + p.color);
+        }
+        if (teamPlay && !tick) save('bedrock-teams.png', canvas);
+      }
+      const player = g.players[0], still = hash(picture(currentDraw, g));
+      for (const dir of [0, 1, 2, 3]) {
+        player.dir = dir; player.moving = false;
+        const standing = hash(picture(currentDraw, g));
+        player.moving = true; player.walkPix = 8;
+        assert.notEqual(hash(picture(currentDraw, g)), standing);
+      }
+      player.moving = false; player.dir = 2;
+      for (const special of [1, 2, 3, 5, 6, 7, 20]) {
+        player.special = special; player.specialT = 12;
+        player.tramp = special === 5 ? { h: 10 } : null;
+        assert.notEqual(hash(picture(currentDraw, g, 2)), still, 'special ' + special);
+      }
+      console.log('PASS: all ten miner outfits, team shorts, walking and action poses.');
+    }
+
+    // Rewinding across each death must recreate the same picture, with nothing left
+    // on the field at the end of the original spill timer.
+    {
+      const g = game(A, BR), p = g.players[4];
+      g.killPlayer(p, -1); p.dieAnim = 0;
+      const empty = arenaHash(picture(currentDraw, g)), variants = new Set();
+      for (const [i, frames] of A.DIE_LEN.entries()) {
+        p.dieAnim = i + 1;
+        const end = frames * A.TPR, middle = Math.floor(end / 2);
+        p.dieT = middle;
+        const before = JSON.stringify(g.saveState()), mid = arenaHash(picture(currentDraw, g));
+        assert.notEqual(mid, empty);
+        if (i < 5) variants.add(mid);
+        p.dieT = end;
+        assert.equal(arenaHash(picture(currentDraw, g)), empty, 'death ' + p.dieAnim + ' overstayed');
+        p.dieT = middle;
+        assert.equal(arenaHash(picture(currentDraw, g)), mid);
+        assert.equal(JSON.stringify(g.saveState()), before);
+      }
+      assert.equal(variants.size, 5);
+      console.log('PASS: five distinct Bedrock deaths across all 24 timers, including redraw after rewind.');
+    }
 
     // Bedrock plays like an ordinary arena, and drawing it never touches the simulation.
     {

@@ -123,7 +123,8 @@ To inspect the files:
   Node) checks that the original arenas still draw exactly as with the renderer in commit
   `c77e4b4`, that drawing Bedrock never changes the simulation, that Bedrock is in the Arenas list
   and gets picked, and that a failed texture download falls back to Green Acres' terrain and is
-  retried next round. It also renders game/menu/destruction PNG previews into `output/tilesets/`,
+  retried next round. It checks music selection, the offline MP3, all ten miner colours, both teams
+  and five death animations across all 24 timers. It also renders PNG previews into `output/tilesets/`,
   entirely offline. Keep the reference commit in the local Git history when running this check.
 * The Bedrock textures are in `web/img/tilesets/bedrock/textures.png`: three 40 x 36 panels side by
   side (grass, bedrock, grass-topped dirt), the size of the original arenas' tiles, so the game
