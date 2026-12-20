@@ -223,6 +223,8 @@ To test network play:
 * `node tools/build_poop_bombs.cjs` (`sharp`) packs the reviewed poop-bomb images into
   Default/HD/8-bit runtime sprites at fixed logical grid sizes. Sources and prompts
   are kept in `output/poop-bombs/`.
+* `node tools/test_trigger_balance.cjs` checks Trigger frequency on 20,000 seeded boards,
+  placement over arrows and conveyors, scheme exclusions and local early-round swaps.
 * `node tools/test_swap.cjs` checks the spoken Swap cue for ordinary and triple disease
   pickups, Gold Bomberman prizes, voice selections and seeded network playback.
 * `node tools/test_poop_bombs.cjs` (`@napi-rs/canvas` and `sharp`) checks human and AI

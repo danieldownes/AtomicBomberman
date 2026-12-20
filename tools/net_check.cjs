@@ -96,7 +96,7 @@ function run(o) {
   // (as js/netplay.js makeRound and js/screens.js build a network round)
   const mkGame = (AB) => {
     const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams, badBomber: o.badBomber || 0, goldBomberman: !!o.bonus });
-    const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p, { bonus: AB.goldBonus(p, o.bonus, S) })), match: {} });
+    const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p, { bonus: AB.goldBonus(p, o.bonus, S) })), match: { net: true } });
     if (o.tnt) {
       // On Basic, the square west of every pillar is either dirt or floor.
       const i = g.tiles.indexOf(AB.Game.T_TNT);

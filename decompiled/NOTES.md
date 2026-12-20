@@ -35,7 +35,9 @@ scanning `mov eax, <id>; call 0x412135`. It's the fastest way to locate a mechan
 | 0x426d06 | flame/brick-burn animation update (#10, #20) |
 | 0x426818 | **HURRY enclosement**: clockwise spiral from (0,0), one block per 250 ms, depth = 2 rings per setting step; kills players, removes powerups, detonates or destroys bombs (#46) |
 | 0x426704 | regenerating bricks (haunted house #347, clear radius #695) |
-| 0x425107 | powerup placement / hidden powerups (#102) |
+| 0x4258e5 | Hidden powerups in ID order (#400–412). Negative counts give one 1-in-10 roll per unit, so Trigger (#409, −4) gets four rolls. Each placement tries up to 200 random cells. |
+| 0x4056ca | Arrows and conveyors appear on open tiles. Only warp holes clear their tile and a neighbour. |
+| 0x425107 | At brick impact before #102 seconds, local play tries to swap Punch, Grab or Bad Disease with a different non-delayed pickup, then tries an empty brick. Each search gets 200 attempts. |
 | 0x422c13 / 0x422ede | random dud bombs (#320-#324) |
 | 0x41d957 | find sequence by name (binary search) |
 | 0x41daa7 / 0x41db41 | sequence state to frame number / per-state x,y offset |

@@ -52,6 +52,7 @@
   const LIMITS = []; for (let i = 0; i < 15; i++) LIMITS.push(V(550 + i, 0));
   const START = []; for (let i = 0; i < 15; i++) START.push(V(50 + i, 0));
   const PW_AMOUNT = []; for (let i = 0; i < 13; i++) PW_AMOUNT.push(V(400 + i, 0));
+  const delayedPower = t => t === PW.PUNCH || t === PW.GRAB || t === PW.BADDISEASE;
 
   const idx = (x, y) => y * COLS + x;
   const DIR_BIT = [AB.IN.UP, AB.IN.RIGHT, AB.IN.DOWN, AB.IN.LEFT];   // directions 0..3 as input bits
@@ -109,6 +110,8 @@
       // round-start countdown (3, 2, 1) with the arena's name: nothing moves until it's over
       // (S.countdown is set by the match screens from the Options setting; a bare Game doesn't count down)
       this.startDelay = this.S.countdown === true && !(cfg.match && cfg.match.demo) ? 3 * AB.TPS : 0;
+      // BM95 applies #102 only in local play. Count from GO, including in untimed games.
+      this.delayPowerUntil = cfg.match && cfg.match.net ? 0 : this.startDelay + K.NOPOWER_EARLY * AB.TPS;
       this.state = 'play';            // play | ending | over
       this.endTimer = 0;
       this.result = null;
@@ -175,8 +178,8 @@
         } else { x = wrap(+e.x, COLS); y = wrap(+e.y, ROWS); }
         if (AB.inArena(x, y)) this.extras[idx(x, y)] = { t: 'trampoline' };
       }
-      // arrows / conveyors / warps sit on open floor
-      for (let i = 0; i < N; i++) if (this.extras[i] && this.extras[i].t !== 'trampoline' && this.tiles[i] === T_BRICK) this.tiles[i] = T_BLANK;
+      // Arrows and conveyors stay under bricks until they break (fcn.004056ca).
+      // Clearing them here can leave no room for later powerups such as Trigger.
       this.placePowerups();
       if (this.level === AB.BEDROCK_LEVEL) this.placeTNT();
       // Gold Bomberman roulette prize for the previous match winner
@@ -985,7 +988,23 @@
       const i = idx(x, y);
       if (this.brickT[i] > 0) return;
       this.brickT[i] = K.BRICK;
+      if (this.tick < this.delayPowerUntil && delayedPower(this.hidden[i])) this.deferPowerup(i);
       this.ev({ t: 'brick', x, y });
+    }
+    // fcn.00425107: first swap for another hidden pickup (Trigger is eligible),
+    // then try an empty brick. If both searches fail, reveal the original pickup.
+    deferPowerup(i) {
+      for (const swap of [true, false]) {
+        for (let attempt = 0; attempt < 200; attempt++) {
+          const j = idx(this.rng.int(COLS), this.rng.int(ROWS));
+          if (this.tiles[j] !== T_BRICK || this.brickT[j] > 0) continue;
+          const other = this.hidden[j];
+          if (swap ? other < 0 || other >= AB.PW_COUNT || delayedPower(other) : other >= 0) continue;
+          this.hidden[j] = this.hidden[i];
+          this.hidden[i] = other;
+          return;
+        }
+      }
     }
     // Shared by the simulation and computer players. Visiting a newly added TNT expands
     // its own square too, with each affected cell visited once even when squares overlap.
@@ -1049,7 +1068,6 @@
           if (this.brickT[i] === 0) {
             this.tiles[i] = T_BLANK;
             if (this.hidden[i] >= 0) {
-              // over-powerful powers don't appear in the first #102 seconds; they go elsewhere
               this.items[i] = this.hidden[i]; this.hidden[i] = -1; this.itemSafe[i] = R(2);
             }
           }

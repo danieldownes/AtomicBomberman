@@ -337,6 +337,17 @@ played on one of the ticked ones.
   * *Small games (made for 4 or fewer)*.
   * *Everything*.
 
+### Finding Trigger
+
+On the Basic scheme, the game rolls four times per round for Trigger. Each roll has a 10% chance
+to hide one under a brick. That gives the whole board a **34.39% chance of at least one Trigger**.
+You still have to uncover it. Other schemes can change the odds, disable Trigger or have too few
+bricks left after the earlier pickups are placed. Bricks over arrows and conveyors can hold pickups too.
+
+In the first 40 seconds of local play, breaking a brick containing Punch, Grab or Bad Disease
+can reveal another hidden pickup, including Trigger. The displaced item moves to another brick.
+Network games skip this swap.
+
 ## Match victory screens
 
 The celebrating Bomberman uses the winner's colour; the defeated one uses the runner-up's colour.

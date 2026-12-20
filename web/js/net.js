@@ -349,7 +349,7 @@
     // (the computer players think inside the simulation, so they go through rollback too; Hard takes over on a drop)
     const players = [0, 1, 2, 3, 4].map(i => ({ slot: i, color: i, ai: i >= 3, aiLevel: ['original', 'dangerous'][i - 3] }));
     const slotsOf = [[0], [1], [2]];
-    const mk = () => new AB.Game({ settings, scheme, level: 0, seed: 4242, players, match: {} });
+    const mk = () => new AB.Game({ settings, scheme, level: 0, seed: 4242, players, match: { net: true } });
     let rs = 99;
     const rnd = () => (rs = (Math.imul(rs, 1103515245) + 12345) >>> 0) / 4294967296;
     const applyDrop = (g, slots) => { for (const i of slots) { const p = g.players[i]; p.isAI = true; p.ai = { plan: null, t: 0 }; p.aiLevel = 'hard'; } };
