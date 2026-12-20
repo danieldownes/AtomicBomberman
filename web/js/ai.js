@@ -238,7 +238,7 @@
       let bestItem = -1, bdi = 1e9;
       for (const c of path.order) {
         const it = g.items[c];
-        if (it >= 0 && !BAD.has(it) && path.dist[c] <= near + 2 && path.dist[c] < bdi && safe(c)) { bdi = path.dist[c]; bestItem = c; }
+        if (g.canPickup(p, it) && !BAD.has(it) && path.dist[c] <= near + 2 && path.dist[c] < bdi && safe(c)) { bdi = path.dist[c]; bestItem = c; }
       }
       if (bestItem >= 0 && (!lv || g.rng.chance(lv.items))) goal = bestItem;
       // closing walls: head for the part of the arena that stays open

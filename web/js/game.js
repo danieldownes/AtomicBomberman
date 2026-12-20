@@ -218,7 +218,7 @@
         alive: true, dead: false, dieAnim: 0, dieT: 0, dieY: 0,
         spillAt: -1, spill: null,           // dead: the death animation's dieT when their powerups flew out, and [cell, powerup]s
         x: AB.cellCenterX(cx), y: AB.cellCenterY(cy), acc: 0,
-        dir: 2, moving: false, walkPix: 0,
+        dir: 2, moving: false, walkPix: 0, dismountT: 0,
         pw: new Array(15).fill(0), collected: [],
         dis: new Array(AB.DIS_COUNT).fill(false), disT: 0, disFresh: 0,
         special: 0, specialT: 0,            // 1 kick, 2 punch, 3 stunned, 4 pickup, 5 trampoline, 6 warp-out, 7 warp-in, 20+ cornerhead
@@ -238,11 +238,32 @@
       p.bonus = pc.bonus !== undefined ? pc.bonus : -1;   // gold bomberman reward, applied in build()
       return p;
     }
+    placeMounts(bricks) {
+      // A solid wall can divide a scheme into disconnected halves (Wallybom).
+      // Follow every lane that can open up after the players clear the bricks.
+      const reachable = new Set(this.players.map(p => idx(AB.cellX(p.x), AB.cellY(p.y))));
+      for (const i of reachable) {
+        for (let d = 0; d < 4; d++) {
+          const x = i % COLS + DX[d], y = Math.floor(i / COLS) + DY[d];
+          if (this.tile(x, y) !== T_SOLID) reachable.add(idx(x, y));
+        }
+      }
+      // Take the last two eligible cells from the shuffle, leaving ordinary drops
+      // in their usual positions unless the scheme would fill all the bricks.
+      let placed = 0;
+      for (let i = bricks.length - 1; i >= 0 && placed < 2; i--) {
+        if (!reachable.has(bricks[i])) continue;
+        this.hidden[bricks[i]] = PW.MOUNT;
+        bricks.splice(i, 1);
+        placed++;
+      }
+    }
     placePowerups() {
       const rng = this.rng;
       const bricks = [];
       for (let i = 0; i < N; i++) if (this.tiles[i] === T_BRICK) bricks.push(i);
       rng.shuffle(bricks);
+      if (this.level === AB.CLASSIC_LEVEL) this.placeMounts(bricks);
       let bi = 0;
       for (let t = 0; t < 13; t++) {
         const sp = this.scheme.powers.find(p => p.id === t);
@@ -369,6 +390,7 @@
         if (p.disT === 0) p.dis.fill(false);
       }
       if (p.disFresh > 0) p.disFresh--;
+      if (p.dismountT > 0) p.dismountT--;
       // idle animations: count while the player stands still; one plays after AB.IDLE_AFTER seconds
       if (p.inBits || p.moving || p.special || p.held >= 0 || p.disT > 0) p.idleT = 0;
       else if (++p.idleT >= AB.IDLE_AFTER * AB.TPS + AB.IDLE_ANIMS[p.idleN % AB.IDLE_ANIMS.length].len * TPR) { p.idleT = 0; p.idleN++; }
@@ -538,7 +560,7 @@
       }
       if (!mx && !my) return false;
       p.x += mx; p.y += my;
-      if (this.flameAtPlayer(p)) { this.killPlayer(p, this.flameOwner[idx(AB.cellX(p.x), AB.cellY(p.y))]); return true; }
+      if (this.hitFlame(p)) return true;
       this.pickupAt(p);
       return false;
     }
@@ -593,7 +615,7 @@
     }
 
     flameAtPlayer(p) {
-      if (p.tramp || p.special === 6 || p.special === 7) return false;
+      if (p.dismountT > 0 || p.tramp || p.special === 6 || p.special === 7) return false;
       const i = idx(AB.cellX(p.x), AB.cellY(p.y));
       return this.flameT[i] > 0;
     }
@@ -608,10 +630,13 @@
     }
 
     // ------------------------------------------------------------------ powerups
+    canPickup(p, t) {
+      return t >= 0 && (t !== PW.MOUNT || !p.pw[PW.MOUNT]);
+    }
     pickupAt(p) {
       const i = idx(AB.cellX(p.x), AB.cellY(p.y));
       const t = this.items[i];
-      if (t < 0) return;
+      if (!this.canPickup(p, t)) return;
       this.items[i] = -1;
       this.collect(p, t);
     }
@@ -629,8 +654,12 @@
       if (t === PW.DISEASE) { this.infect(p, 1); p.collected.push(t); return; }
       if (t === PW.BADDISEASE) { this.infect(p, 3); p.collected.push(t); return; }
       if (t === PW.TRIGGER) p.trigUsed = 0;
-      this.givePower(p, t, 1, false);
-      p.collected.push(t);
+      // A mount can't be knocked loose or scattered back onto the board after death.
+      if (t === PW.MOUNT) p.pw[PW.MOUNT] = 1;
+      else {
+        this.givePower(p, t, 1, false);
+        p.collected.push(t);
+      }
       // "you are now AWESOME": 7th powerup and every 5th after that
       p.awesomeCount++;
       let awesome = p.awesomeCount >= 7 && (p.awesomeCount - 7) % 5 === 0;
@@ -1031,14 +1060,24 @@
     }
 
     // ------------------------------------------------------------------ death
-    checkDeaths() {
-      for (const p of this.players) {
-        if (!p.alive) continue;
-        if (this.flameAtPlayer(p)) this.killPlayer(p, this.flameOwner[idx(AB.cellX(p.x), AB.cellY(p.y))]);
+    // Both a step into fire and a blast under a stationary rider go through here.
+    hitFlame(p) {
+      if (!this.flameAtPlayer(p)) return false;
+      if (p.pw[PW.MOUNT]) {
+        p.pw[PW.MOUNT] = 0;
+        p.dismountT = K.FLAME + R(5);  // time to clear the lingering flame
+        this.snd(350, 353);
+        return false;
       }
+      this.killPlayer(p, this.flameOwner[idx(AB.cellX(p.x), AB.cellY(p.y))]);
+      return true;
+    }
+    checkDeaths() {
+      for (const p of this.players) if (p.alive) this.hitFlame(p);
     }
     killPlayer(p, killerSlot, crushed) {
       if (!p.alive) return;
+      p.pw[PW.MOUNT] = 0; p.dismountT = 0;
       p.alive = false; p.dead = true; p.dieT = 0; p.dieY = 0;
       p.special = 0; p.specialT = 0; p.tramp = null; p.warp = null;
       p.dieAnim = 1 + this.rng.int(Math.max(1, V(105, 24)));
@@ -1272,6 +1311,7 @@
       mix(this.tick); mix(this.rng.s); if (this.enc) { mix(this.enc.x); mix(this.enc.y); mix(this.enc.ring); mix(this.enc.fast ? 1 : 0); }
       for (const p of this.players) {
         mix(p.x); mix(p.y); mix(p.alive ? 1 : 0); mix(p.special); mix(p.disT); mix(p.held); mix(p.warpLock);
+        if (p.dismountT > 0) mix(p.dismountT);
         for (const v of p.pw) mix(v);
         for (let d = 0; d < AB.DIS_COUNT; d++) mix(p.dis[d] ? d + 1 : 0);
       }

@@ -94,6 +94,7 @@
   ITEM[PW.BOMB] = 100; ITEM[PW.FLAME] = 90; ITEM[PW.DISEASE] = -100; ITEM[PW.KICK] = 70; ITEM[PW.SKATE] = 80;
   ITEM[PW.PUNCH] = 20; ITEM[PW.GRAB] = 5; ITEM[PW.SPOOGE] = 20; ITEM[PW.GOLDFLAME] = 90; ITEM[PW.TRIGGER] = 60;
   ITEM[PW.JELLY] = 15; ITEM[PW.BADDISEASE] = -100; ITEM[PW.RANDOM] = 10; ITEM[PW.CLOG] = -100;
+  ITEM[PW.MOUNT] = 120;
 
   // ---------------------------------------------------------------- scratch
   const S0 = new Int32Array(N), E0 = new Int32Array(N);   // when each cell burns, as things are
@@ -1088,7 +1089,7 @@
       const x = c % COLS, y = (c - x) / COLS;
       let sc = -distA[c] * P.far;
       const it = g.items[c];
-      if (it >= 0) sc += Math.floor(P.item * itemWorth(g, p, it) * greed / 10000);
+      if (g.canPickup(p, it)) sc += Math.floor(P.item * itemWorth(g, p, it) * greed / 10000);
       if (bombs && !(c === here && tried) && !(keepOff[c] & WARP)) sc += spotWorth(g, p, c, range, depth, keen, greed);
       let open = 0, foe = false, cut = false;
       for (let d = 0; d < 4; d++) if (g.free(x + DX[d], y + DY[d])) open++;

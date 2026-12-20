@@ -133,7 +133,7 @@
   // what a search found: the first step (1-4, 0: none), passes taken, and the cell or power-up
   let foundFirst = 0, passes = 0, bestX = 0, bestY = 0;
   const TO_CELL = 0, LEAST_DANGER = 1, TO_ITEM = 2;
-  function search(g, sx, sy, what, tx, ty, most) {
+  function search(g, sx, sy, what, tx, ty, most, seeker) {
     const turn = g.rng.int(2) * 2 - 1;
     seen.set(base);
     on.fill(0);
@@ -144,7 +144,7 @@
     // so far and is done at a safe one)
     const found = (x, y, f) => {
       if (what === TO_CELL) return x === tx && y === ty;
-      if (what === TO_ITEM) return itemAt(g, x, y) && ((bestX = x), (bestY = y), true);
+      if (what === TO_ITEM) return g.canPickup(seeker, g.items[idx(x, y)]) && ((bestX = x), (bestY = y), true);
       const v = danger(x, y);
       if (v < best) { best = v; bestX = x; bestY = y; bestFirst = f; return v === 0; }
       return false;
@@ -279,12 +279,12 @@
   function powerUp(g, p, st, cx, cy) {
     const near = AB.val(920, 4);
     if (!st.seeking && g.rng.int(50) === 0) {
-      search(g, cx, cy, TO_ITEM, 0, 0, near);
+      search(g, cx, cy, TO_ITEM, 0, 0, near, p);
       if (foundFirst && near + 1 >= passes) { st.seeking = 1; st.chaseT = 0; st.item = idx(bestX, bestY); }
     }
     if (!st.seeking) return false;
     st.seekT += FRAME_MS;
-    if (st.seekT >= 10 * FRAME_MS || g.items[st.item] < 0) { st.seeking = 0; return false; }
+    if (st.seekT >= 10 * FRAME_MS || !g.canPickup(p, g.items[st.item])) { st.seeking = 0; return false; }
     const ix = st.item % COLS, iy = (st.item - ix) / COLS;
     search(g, cx, cy, TO_CELL, ix, iy, near + 1);
     if (!passes && g.rng.int(2) !== 0) st.seeking = 0;

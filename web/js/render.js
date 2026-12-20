@@ -140,7 +140,8 @@
       const it = g.items[idx(x, y)];
       if (it < 0) continue;
       const name = (classic && CLASSIC_PW[it]) || AB.PW_SEQ[it];
-      G.draw(ctx, name, it === AB.PW.RANDOM ? Math.floor(t / 3) : 0, bottomX(x), bottomY(y) - (classic && CLASSIC_PW[it] ? 2 : 0), -1, classic && !!CLASSIC_PW[it]);
+      const frame = it === AB.PW.MOUNT ? Math.floor(t / 12) : it === AB.PW.RANDOM ? Math.floor(t / 3) : 0;
+      G.draw(ctx, name, frame, bottomX(x), bottomY(y) - (classic && CLASSIC_PW[it] ? 2 : 0), -1, classic && !!CLASSIC_PW[it]);
     }
     // flames
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
@@ -278,13 +279,25 @@
     let d = dn, jx = 0;
     if (sp === 6 || sp === 7) d = AB.DIRNAME[(Math.floor(p.specialT / 3)) & 3];
     if (sp === 3 || sp >= 20) jx = (t >> 1) % 2 ? 1 : -1;
-    if (p.moving && !sp) G.draw(ctx, 'classic walk ' + d, [0, 1, 0, 2][Math.floor(p.walkPix / 6) % 4], p.x, y, color, 'steady');
+    let riderX = p.x;
+    if (p.pw[AB.PW.MOUNT]) {
+      const step = p.moving && !sp ? [0, 1, 0, 2][Math.floor(p.walkPix / 8) % 4] : 0;
+      const feet = y;
+      riderX += jx - AB.DX[p.dir] * 6;
+      y -= 4 + (step ? 2 : 0);
+      // Keep the player's own tinted helmet and jacket above the saddle.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(riderX - 24, y - 60, 48, 46); ctx.clip();
+      G.draw(ctx, 'classic stand ' + d, 0, riderX, y, color, 'steady');
+      ctx.restore();
+      G.draw(ctx, 'nes bird ' + d, step, p.x, feet, -1, false);
+    } else if (p.moving && !sp) G.draw(ctx, 'classic walk ' + d, [0, 1, 0, 2][Math.floor(p.walkPix / 6) % 4], p.x, y, color, 'steady');
     else G.draw(ctx, 'classic stand ' + d, 0, p.x + jx, y, color, 'steady');
-    if (p.held >= 0) { const b = g.bombs[p.held]; if (b && !b.dead) drawHeldBomb(ctx, b, p.x, y - 52); }
+    if (p.held >= 0) { const b = g.bombs[p.held]; if (b && !b.dead) drawHeldBomb(ctx, b, riderX, y - 52); }
   }
 
   function drawPlayer(ctx, g, p, t) {
-    if (p.returnShield > 0 && (t >> 2) % 2) return;
+    if ((p.returnShield > 0 || p.dismountT > 0) && (t >> 2) % 2) return;
     if (p.alive && p.dis[AB.DIS.INVISIBLE] && (t % 90) > 6) return;
     const dn = AB.DIRNAME[p.dir];
     // a diseased player flashes black (white if they are black): one colour, not every colour in turn,

@@ -20,7 +20,7 @@ Besides the original game, the port adds:
   used, grouped by event and phrase.
 * **Child-friendly and uncensored voice presets.**
 * **Idle animations** that were cut from the original.
-* **An extra 8-bit "Classic" arena.**
+* **An extra 8-bit "Classic" arena** with two hidden eggs that hatch into rideable birds.
 * **An extra "Bedrock" arena** with block miners, team-coloured shorts, five death animations,
   wall-breaking TNT and its own techno track, *Bedrock Boogie*.
 * **Bad Bomber:** human players can throw bombs from hovering carts after defeat, with an optional

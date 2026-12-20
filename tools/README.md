@@ -119,6 +119,8 @@ To inspect the files:
   imagegen tool from the game's title/victory artwork; its prompt and a light/dark preview at
   actual tab sizes are in `output/favicon/`. Transparency is preserved in all icon sizes.
 
+* `node tools/test_classic_mounts.cjs` checks hidden eggs across all schemes, riding, blast
+  protection, kill credit, computer players and replay after restoring a saved game.
 * `node tools/test_bedrock_tnt.cjs` checks TNT placement across all schemes, blast coverage,
   chain reactions, powerups, kill credit and AI predictions. Run `node tools/net_check.cjs --only tnt`
   to compare network games under packet loss against a replay of the confirmed inputs.

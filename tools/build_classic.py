@@ -2,7 +2,7 @@
 
 The players and the five power-up icons come from CLASSICS.ANI on the CD (an NES-style sprite set the
 original never loads). The arena itself (floor, border, solid blocks, bricks and their break-up
-animation, bombs and flames) is drawn here as original pixel art, at 2x scale like a 320x240 game.
+animation, bombs, flames, eggs and riding birds) is drawn here as original pixel art, at 2x scale.
 
 Outputs  web/img/field11.png  and  web/data/classic.js (an extra sprite atlas, same format as sprites.js)
 usage: build_classic.py web_dir
@@ -22,6 +22,8 @@ PAL = {
     'g': (56, 148, 48), 'G': (44, 124, 40), 'q': (32, 96, 32),                                   # grass
     'r': (216, 40, 0), 'o': (252, 116, 32), 'y': (252, 204, 60), 'w': (255, 248, 220),           # fire
     'b': (36, 36, 44), 'B': (88, 88, 104), 'c': (60, 120, 252), 'C': (140, 188, 252),            # bombs
+    'A': (124, 252, 244), 'a': (20, 208, 216), 'd': (8, 124, 172), 'n': (32, 60, 128),         # feathers
+    'p': (252, 76, 92), 'P': (184, 28, 68), 'e': (252, 224, 164), 'v': (236, 28, 236),
 }
 
 def canvas(w, h): return Image.new('RGBA', (w, h), (0, 0, 0, 0))
@@ -145,6 +147,126 @@ def flame(kind, state):
     elif kind == 'tipsouth': band(im, False, t, 0, 15, round_hi=True)
     return im
 
+# ---------------------------------------------------------------- eggs and riding birds
+def stamp(im, x, y, art):
+    for dy, row in enumerate(art.split()):
+        for dx, c in enumerate(row):
+            if c != '.': px(im, x + dx, y + dy, c)
+
+def egg(phase):
+    im = canvas(20, 18)
+    ImageDraw.Draw(im).ellipse((3, 14, 16, 17), fill=(0, 0, 0, 125))
+    stamp(im, 3, 2 - (phase % 2), """
+        .....KKKK.....
+        ....KWWwwK....
+        ...KWWwwaaK...
+        ..KWWwwaaadK..
+        ..KWwwwaddwK..
+        .KWwwwwwwwwdK.
+        .KwaaawwwwweK.
+        .KaaAawwwwweK.
+        KWaaddwwwwaaeK
+        KwwddwwwwaaadK
+        KwwwwwwwwaddeK
+        .KwwwaawwweeK.
+        .KewaaaadeehK.
+        ..KhedddeehK..
+        ...KKhhhhKK...
+        .....KKKK.....
+    """)
+    if phase == 0: stamp(im, 1, 1, '.W. WyW .W.')
+    if phase == 2: stamp(im, 16, 5, '.W. WyW .W.')
+    return im
+
+def bird(direction, step):
+    # The saddle meets the bottom of the rider's jacket. The near boot and
+    # wing overlap the saddle, while the two feet take turns leaving the ground.
+    im = canvas(24, 20)
+    ImageDraw.Draw(im).ellipse((3, 16, 20, 19), fill=(0, 0, 0, 135))
+    lift = int(step != 0)
+    if direction in ('east', 'west'):
+        for side in (-1, 1):
+            stamp(im, 9 + side * (3 + step), 15 - int(side == step), """
+                .KKK..
+                .KoK..
+                .KyKK.
+                KoyyyK
+                .KKKK.
+            """)
+        stamp(im, 0, 8 - lift, """
+            KK....KKKKKKKKKK....
+            KAKKKKaaKKKKKKaaK...
+            .KAAaKaaKWWKaaadK...
+            KKaaaaadKvvvKKdawK..
+            .KddaadnKvvvvKdaweK.
+            ..KKddnnKKKKKddwweK.
+            ....KnddaaadddwweK..
+            .....KnnnddddeeeK...
+            ......KKKKKKKKKK....
+        """)
+        stamp(im, 12, 1 - lift, """
+            .KKK.KK.....
+            .KppKpK.....
+            ..KPppK.....
+            .KKAAaaKK...
+            KAAaaaaaaK..
+            KAaawwwwadK.
+            KaaawKKwwdK.
+            KdaawKKwKKK.
+            KdaawwwKyywK
+            .KdppwwKooK.
+            .KdaawwwKK..
+            .KdaawwweK..
+            ..KdaweeK...
+        """)
+        if direction == 'west': im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    else:
+        for side in (-1, 1):
+            stamp(im, 9 + side * 3, 15 - 2 * int(side == step), """
+                .KKKK.
+                .KooK.
+                .KyyK.
+                KyyyyK
+                .KKKK.
+            """)
+        stamp(im, 2, 8 - lift, """
+            ...KKKKKKKKKKKKKK...
+            ..KAAaaaaaaaaaaAAK..
+            .KAAadwwwwwwwwdaAAK.
+            .KaaadwwwwwwwwdaaaK.
+            KaaaddwwwwwwwwddaaaK
+            KddndKewwwwwweKdnddK
+            .KKK.KeeeeeeeeK.KKK.
+            ......KKKKKKKK......
+        """)
+        if direction == 'south':
+            stamp(im, 5, 3 - lift, """
+                .....KK.KK....
+                .....KpKpK....
+                ...KKKppPKK...
+                ..KAAaAAaaaK..
+                .KAaaaaaaaaaK.
+                .KaawwwwwwaaK.
+                KdaKKwwwwKKadK
+                KdaKKwKKwKKadK
+                .KppwKyyKwppK.
+                .KawwKooKwwaK.
+                ..KwwwKKwwwK..
+                ...KewwwweK...
+                ....KKKKKK....
+            """)
+        else:
+            stamp(im, 5, 9 - lift, """
+                KdaaaaaaaaaadK
+                .KdaaaAAaaadK.
+                .KddaAAAAaddK.
+                .KdKaaAAaaKdK.
+                .KnKdaaaadKnK.
+                ..KKddKKddKK..
+                ....KK..KK....
+            """)
+    return im
+
 # ---------------------------------------------------------------- field (320 x 240 art)
 def field():
     im = canvas(320, 240)
@@ -190,6 +312,9 @@ for name, body, mark in [('nes bomb', 'b', False), ('nes bomb trigger', 'b', Tru
     seq(name, [[ids[i], 0, 0] for i in [0, 0, 1, 1, 2, 2, 3, 3]])
 for kind in ['center', 'midwest', 'mideast', 'midnorth', 'midsouth', 'tipwest', 'tipeast', 'tipnorth', 'tipsouth']:
     seq('nes flame ' + kind, [[add(up(flame(kind, s)), 20, 35), 0, 17] for s in range(5)])
+seq('nes egg', [[add(up(egg(s)), 20, 35), 0, 0] for s in range(4)])
+for direction in ['north', 'east', 'south', 'west']:
+    seq('nes bird ' + direction, [[add(up(bird(direction, step)), 24, 39), 0, 0] for step in (0, 1, -1)])
 
 # pack into one row-wrapped atlas
 W, x, y, rowh, pos = 1024, 0, 0, 0, []

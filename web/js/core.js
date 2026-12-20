@@ -91,10 +91,10 @@ window.AB = window.AB || {};
 
   // ---- powerups (order = .SCH "-P" table and VALUELST 400-412 / 550-564) ----
   AB.PW = { BOMB: 0, FLAME: 1, DISEASE: 2, KICK: 3, SKATE: 4, PUNCH: 5, GRAB: 6, SPOOGE: 7, GOLDFLAME: 8,
-            TRIGGER: 9, JELLY: 10, BADDISEASE: 11, RANDOM: 12, CLOG: 13 };
+            TRIGGER: 9, JELLY: 10, BADDISEASE: 11, RANDOM: 12, CLOG: 13, MOUNT: 14 };
   AB.PW_SEQ = ['power bomb', 'power flame', 'power disease', 'power kicker', 'power skate', 'power punch',
                'power grab', 'power spooge', 'power goldflame', 'power trigger', 'power jelly', 'power disease3',
-               'power random', 'power clog'];
+               'power random', 'power clog', 'nes egg'];
   AB.PW_COUNT = 13;
 
   // ---- diseases (DISEASE.H order, matches SOUNDLST 3000..3550 and the player struct bytes 132..143) ----
@@ -114,7 +114,7 @@ window.AB = window.AB || {};
 
   // ---- levels (MESSAGES.TXT 150..160) ----
   // the port adds two arenas after the original eleven: "Classic" (8-bit theme, js/render.js) and
-  // "Bedrock" (new terrain textures, js/tilesets.js). Both play like an ordinary arena.
+  // "Bedrock" (new terrain textures, js/tilesets.js).
   AB.CLASSIC_LEVEL = AB.val(35, 11);
   AB.BEDROCK_LEVEL = AB.CLASSIC_LEVEL + 1;
   AB.LEVELS = AB.BEDROCK_LEVEL + 1;

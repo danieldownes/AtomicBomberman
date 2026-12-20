@@ -43,7 +43,7 @@ window.AB_VERSION = { base: '1.1', build: '__AB_BUILD__', commit: '__AB_COMMIT__
 // Download together over HTTP, then evaluate in order. File URLs use plain script tags.
 (function () {
   const BUNDLES = null; // Replaced by tools/build_pages.cjs in the published artifact.
-  const DATA = [['data/gamedata.js', 176836], ['data/fonts.js', 23504], ['data/menufont.js', 197512], ['data/sprites.js', 3991153], ['data/classic.js', 13297], ['data/badbomber.js', 121983], ['data/poopbombs.js', 2856], ['data/campaigns.js', 2542], ['data/sounds.js', 102604], ['data/titlefont.js', 22935]];
+  const DATA = [['data/gamedata.js', 176836], ['data/fonts.js', 23504], ['data/menufont.js', 197512], ['data/sprites.js', 3991153], ['data/classic.js', 17529], ['data/badbomber.js', 121983], ['data/poopbombs.js', 2856], ['data/campaigns.js', 2542], ['data/sounds.js', 102604], ['data/titlefont.js', 22935]];
   const CODE = ['js/core.js', 'js/hd.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/audio.js', 'js/input.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js', 'js/bedrock.js', 'js/render.js',
                 'js/net.js', 'js/netroutes.js', 'js/voice.js', 'js/screens.js', 'js/screens2.js', 'js/netplay.js', 'js/netscreens.js', 'js/main.js'];
   const files = BUNDLES ? BUNDLES.boot : DATA.concat(CODE.map(src => [src, 0]));

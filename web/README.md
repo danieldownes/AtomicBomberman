@@ -298,7 +298,12 @@ With just two selected, the first is random and they alternate after that.
   random choice. Tick them to play them.
 * *Classic (8-bit)* is an extra arena added by the port. It uses the NES-style bombermen and
   power-up icons found unused on the CD (CLASSICS.ANI). Its tiles, bricks, bombs, flames, floor
-  and chiptune music are new, made for this port.
+  and chiptune music are new, made for this port. Each round hides **two spotted eggs** in
+  random breakable bricks, or fewer if the layout has fewer than two reachable bricks.
+  Walk over an egg to ride a bird. A rider leaves the other egg for someone else.
+  The bird takes the first blast and disappears. You keep your power-ups and flash for
+  ¾ of a second while protected from flames. A thrown bomb can still stun you and knock
+  loose ordinary power-ups. Closing walls crush both bird and rider.
 * *Bedrock* scatters four red TNT blocks in place of solid walls each round. They stay clear
   of every player's starting square and its eight neighbours. Layouts with fewer than four
   eligible walls use as many as will fit. Hit TNT with a bomb flame to blast a 3×3 square
@@ -444,7 +449,7 @@ js/netconfig.js     optional relay (TURN) and matchmaking server settings (empty
 js/vendor/          PeerJS 1.5.5 (MIT), loaded only for network games
 data/gamedata.js    VALUELST.RES, MESSAGES.TXT, SOUNDLST.RES, all 67 .SCH schemes, EXTRA*.RES, *.BM help
 data/sprites.js     the .ANI sprite files (frames + sequences) as atlases, plus the unused idle and classic sets
-data/classic.js     the Classic arena's tiles, bombs and flames (new art)
+data/classic.js     the Classic arena's tiles, bombs, flames, eggs and riding birds (new art)
 data/campaigns.js   the campaign stages from DATA/RES/*.CAM
 data/sounds.js      sound catalog: game events -> phrases -> takes, with flags for each take
 data/fonts.js       FONT0/1/6.FON
