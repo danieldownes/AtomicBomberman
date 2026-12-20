@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 7;       // Negotiate separate direct and TURN game channels.
+  NP.PROTO = 8;       // Bedrock TNT changes deterministic simulation and AI decisions.
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original

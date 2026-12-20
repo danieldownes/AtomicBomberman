@@ -74,7 +74,11 @@
         let x = cx, y = cy;
         for (let m = 1; m <= b.range; m++) {
           x += DX[d]; y += DY[d];
-          if (tile(g, x, y) !== 0 || bombAt(g, x, y)) break;
+          const t = tile(g, x, y);
+          if (t === AB.Game.T_TNT) {
+            for (const c of g.tntBlast(idx(x, y))) if (v > grid[c]) grid[c] = v;
+          }
+          if (t !== 0 || bombAt(g, x, y)) break;
           raise(x, y, v);
           if (itemAt(g, x, y)) break;
         }
@@ -242,7 +246,10 @@
   function bricks(g, p, st, cx, cy) {
     if (g.bombsOut(p) >= g.maxBombs(p) || p.dis[DIS.CONSTIPATION]) return false;
     let n = 0;
-    for (let d = 0; d < 4; d++) if (tile(g, cx + DX[d], cy + DY[d]) === 2) n++;
+    for (let d = 0; d < 4; d++) {
+      const t = tile(g, cx + DX[d], cy + DY[d]);
+      if (t === 2 || t === AB.Game.T_TNT) n++;
+    }
     if (!n || !canDrop(g, cx, cy) || g.rng.int(Math.max(1, AB.val(915, 5))) !== 0) return false;
     st.bomb = true; st.fresh |= IN.BOMB;
     return true;

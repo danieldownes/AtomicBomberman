@@ -107,6 +107,7 @@
         AB.tilesets.draw(ctx, lvl, 'breaking', st, bottomX(x), bottomY(y));
       } else if (tt === 1) AB.tilesets.draw(ctx, lvl, 'solid', 0, bottomX(x), bottomY(y));
       else if (tt === 2) AB.tilesets.draw(ctx, lvl, 'brick', 0, bottomX(x), bottomY(y));
+      else if (tt === AB.Game.T_TNT) AB.tilesets.draw(ctx, lvl, 'tnt', 0, bottomX(x), bottomY(y));
     }
     // the closing walls: a shadow growing under each block about to land, and a flash and a puff of
     // dust where one just has
@@ -116,7 +117,7 @@
       ctx.save(); ctx.globalAlpha = 0.7 * p; ctx.fillStyle = '#000';
       ctx.beginPath(); ctx.ellipse(cellL(u.x) + 20, cellT(u.y) + 20, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
-    const landed = [];
+    const debris = [];
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       const i = idx(x, y), age = g.tick - g.slamAt[i], onBlock = g.slamOnBlock && g.slamOnBlock[i];
       if (age < 0 || age >= (onBlock ? CHIPS : LAND)) continue;
@@ -132,7 +133,7 @@
         }
       }
       ctx.restore();
-      if (onBlock) landed.push({ x, y, cx, cy, age });
+      if (onBlock) debris.push({ x, y, cx, cy, age });
     }
     // powerups on the floor
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
@@ -145,10 +146,16 @@
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       const i = idx(x, y);
       if (g.flameT[i] <= 0 || !g.flameKind[i]) continue;
-      const name = classic ? 'nes flame ' + g.flameKind[i] : 'flame ' + g.flameKind[i] + ' green';
       // fcn.00426d06: one state per reference frame (20 fps), looping over the flame's lifetime
       const el = AB.K.FLAME - g.flameT[i];
       const st = Math.floor(el / AB.TPR);
+      if (g.flameKind[i].startsWith('tnt')) {
+        const part = +g.flameKind[i][3];
+        AB.tilesets.drawBlast(ctx, part, st, cellL(x), cellT(y));
+        if (part === 4) debris.push({ x, y, cx: bottomX(x), cy: cellT(y) + 18, age: el });
+        continue;
+      }
+      const name = classic ? 'nes flame ' + g.flameKind[i] : 'flame ' + g.flameKind[i] + ' green';
       G.draw(ctx, name, st, cellL(x) + 20, cellT(y) + 18, g.flameGold[i] ? 'gold' : g.flameColor[i], true);
     }
     // ground bombs and their shadows for flying ones
@@ -203,8 +210,8 @@
       AB.tilesets.draw(ctx, lvl, 'solid', 0, 0, 17);
       ctx.restore();
     }
-    // a block that landed on a block: chips of rock fly up and out, tumbling, and fall back
-    for (const L of landed) drawChips(ctx, L);
+    // Rock chips from falling walls and TNT fly up and out, tumble and fall back.
+    for (const L of debris) drawChips(ctx, L);
     ctx.restore();
     ctx.imageSmoothingEnabled = smooth;
     drawHud(ctx, g, t);

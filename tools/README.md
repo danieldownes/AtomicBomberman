@@ -119,6 +119,9 @@ To inspect the files:
   imagegen tool from the game's title/victory artwork; its prompt and a light/dark preview at
   actual tab sizes are in `output/favicon/`. Transparency is preserved in all icon sizes.
 
+* `node tools/test_bedrock_tnt.cjs` checks TNT placement across all schemes, blast coverage,
+  chain reactions, powerups, kill credit and AI predictions. Run `node tools/net_check.cjs --only tnt`
+  to compare network games under packet loss against a replay of the confirmed inputs.
 * `node tools/test_tilesets.cjs` (from the repository root, with `@napi-rs/canvas` available to
   Node) checks that the original arenas still draw exactly as with the renderer in commit
   `c77e4b4`, that drawing Bedrock never changes the simulation, that Bedrock is in the Arenas list

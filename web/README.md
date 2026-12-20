@@ -299,9 +299,12 @@ With just two selected, the first is random and they alternate after that.
 * *Classic (8-bit)* is an extra arena added by the port. It uses the NES-style bombermen and
   power-up icons found unused on the CD (CLASSICS.ANI). Its tiles, bricks, bombs, flames, floor
   and chiptune music are new, made for this port.
-* *Bedrock* plays like Green Acres, with bedrock walls, grass floors and grass-topped dirt that
-  crumbles in nine frames. Its textures load on first use. If the download fails, the round uses
-  Green Acres' terrain and the next one tries again.
+* *Bedrock* scatters four red TNT blocks in place of solid walls each round. They stay clear
+  of every player's starting square and its eight neighbours. Layouts with fewer than four
+  eligible walls use as many as will fit. Hit TNT with a bomb flame to blast a 3×3 square
+  centred on the TNT. The blast breaks even solid walls and sets off nearby bombs and TNT.
+  The arena's textures load on first use. If the download fails, the round uses Green Acres'
+  terrain with the same TNT rules and retries the textures next round.
   Miners wear their player colour on their shirt and headlamp band. Shorts are denim in free-for-all
   rounds and white or red in team play. Defeated miners can burst into blocks, sink into lava,
   get flattened by an anvil, float away as a ghost or turn into a chicken.

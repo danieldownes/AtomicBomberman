@@ -64,6 +64,10 @@
         if (!AB.inArena(x, y)) break;
         const t = g.tiles[idx(x, y)];
         if (t === 1) break;
+        if (t === AB.Game.T_TNT) {
+          for (const c of g.tntBlast(idx(x, y))) if (!out.includes(c)) out.push(c);
+          break;
+        }
         out.push(idx(x, y));
         // (powerups stop flames too, but someone may pick them up first - stay conservative)
         if (t === 2 || g.bombAt[idx(x, y)] >= 0) break;
@@ -255,7 +259,7 @@
         const set = new Set(cells);
         let value = 0;
         for (const c of cells) {
-          if (g.tiles[c] === 2 && g.brickT[c] <= 0) value += 1;
+          if ((g.tiles[c] === 2 || g.tiles[c] === AB.Game.T_TNT) && g.brickT[c] <= 0) value += 1;
         }
         // bricks adjacent along the arms are reported by blastCells including the brick cell
         let hitsEnemy = false, hitsMate = false;

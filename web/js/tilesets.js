@@ -1,6 +1,6 @@
 // Terrain graphics for arenas the port adds on top of the original's: the Bedrock arena draws its
 // floor, border, walls, bricks and crumble from one generated texture sheet (img/tilesets/bedrock/).
-// The arena's rules are those of an ordinary arena; only the pictures differ.
+// The TNT tile is drawn separately so it stays visible even if the terrain download fails.
 'use strict';
 (function (AB) {
   const G = AB.gfx, T = AB.tilesets = {};
@@ -56,6 +56,14 @@
   T.breakFrames = (level) => { const p = pack(level); return p ? p.breaking.length : G.seqLen('flame brick ' + T.baseLevel(level)) || 9; };
   // x/y are the same bottom-centre hotspots used by the original .ANI terrain sequences.
   T.draw = function (ctx, level, kind, state, x, y) {
+    if (kind === 'tnt') {
+      if (!tnt) tnt = buildTNT();
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tnt, x - CW / 2, y - CH + 1);
+      ctx.restore();
+      return;
+    }
     const p = pack(level);
     if (p) {
       const im = kind === 'breaking' ? p.breaking[AB.clamp(state | 0, 0, p.breaking.length - 1)] : p[kind];
@@ -99,7 +107,10 @@
     for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
       if (miners && ((y === 2 && (x === 1 || x === 2)) || (y === 4 && (x === 3 || x === 4)))) continue;
       const ch = (sc.rows[y] || '')[x];
-      if (ch === '#' || ch === ':') T.draw(ctx, level, ch === '#' ? 'solid' : 'brick', 0, px + x * CW + CW / 2, py + y * CH + CH - 1);
+      if (ch === '#' || ch === ':') {
+        const kind = ch === ':' ? 'brick' : miners && x === 3 && y === 1 ? 'tnt' : 'solid';
+        T.draw(ctx, level, kind, 0, px + x * CW + CW / 2, py + y * CH + CH - 1);
+      }
     }
     if (miners) {
       AB.miners.preview(ctx, px + 1.5 * CW, py + 3 * CH - 2, 6, 0);
@@ -113,6 +124,74 @@
     if (scale !== 1) c.getContext('2d').scale(scale, scale);
     c.getContext('2d').imageSmoothingEnabled = false;
     return c;
+  }
+  // A bundle of red sticks and a stencilled band. One cached sprite in both modes.
+  let tnt;
+  function buildTNT() {
+    const tile = canvas(CW, CH), ctx = tile.getContext('2d');
+    const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+    const ink = '#271424';
+    rect(0, 0, CW, CH, ink);
+    for (let x = 2; x < CW - 2; x += 6) {
+      rect(x, 2, 6, 32, '#8a1c22');
+      rect(x, 3, 5, 28, '#e33121');
+      rect(x, 4, 2, 25, '#ff6841');
+      rect(x, 2, 5, 2, '#ffab62');
+      rect(x + 1, 5, 3, 2, '#9e2621');
+      rect(x, 30, 5, 2, '#bb201c');
+    }
+    rect(0, 10, 40, 16, ink);
+    rect(1, 11, 38, 14, '#cc9451');
+    rect(2, 11, 35, 13, '#fff0bf');
+    rect(2, 11, 35, 1, '#fffdec');
+    for (const x of [2, 35]) {
+      rect(x, 16, 3, 4, '#7c412b');
+      rect(x, 16, 2, 2, '#ffb82e');
+    }
+    for (const x of [7, 25]) {
+      rect(x, 13, 8, 2, ink);
+      rect(x + 3, 15, 2, 8, ink);
+    }
+    rect(16, 13, 2, 10, ink);
+    rect(22, 13, 2, 10, ink);
+    rect(18, 15, 2, 3, ink);
+    rect(20, 18, 2, 3, ink);
+    return tile;
+  }
+  // Cache one 3x3 fireball per animation frame. Drawing it cell by cell clips it at
+  // arena edges and lets overlapping blasts and closing walls replace individual tiles.
+  const blasts = [];
+  T.drawBlast = function (ctx, part, frame, x, y) {
+    const im = blasts[frame] || (blasts[frame] = buildBlast(frame));
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(im, (part % 3) * CW, Math.floor(part / 3) * CH, CW, CH, x, y, CW, CH);
+    ctx.restore();
+  };
+  function buildBlast(frame) {
+    const im = canvas(3 * CW, 3 * CH), ctx = im.getContext('2d');
+    const t = frame * AB.TPR / AB.K.FLAME, spread = Math.min(1, .65 + 1.8 * t);
+    const colors = ['#66152c', '#b92220', '#ef4014', '#ff831a', '#ffd437', '#fff18b', '#fffdec'];
+    const puffs = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, lift = t * t * (4 + i % 3);
+      puffs.push({ x: (i % 3 - 1) * 10 * spread + Math.cos(a) * t,
+        y: (Math.floor(i / 3) - 1) * 9 * spread - lift + Math.sin(a) * t,
+        r: (i === 4 ? 10 : 6 + i % 3) * (1 - .75 * t * t) });
+    }
+    for (let y = 0; y < 27; y++) for (let x = 0; x < 30; x++) {
+      let heat = -Infinity;
+      for (const p of puffs) {
+        const dx = x - 14.5 - p.x, dy = y - 13 - p.y;
+        heat = Math.max(heat, p.r - Math.sqrt(dx * dx + dy * dy));
+      }
+      const noise = ((x * 17 + y * 31 + x * y * 7 + frame * 11) % 23) / 23;
+      heat += (noise - .5) * (2 + 3 * t);
+      if (heat < 0) continue;
+      ctx.fillStyle = colors[Math.min(6, Math.floor(heat * 1.3 + 2 * (1 - spread)))];
+      ctx.fillRect(x * 4, y * 4, 4, 4);
+    }
+    return im;
   }
   function buildBedrock(image, scale = 1) {
     if (!image.naturalWidth || image.naturalWidth % 3) throw new Error('Expected three texture panels side by side');

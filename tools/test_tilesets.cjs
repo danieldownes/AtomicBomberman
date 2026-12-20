@@ -123,7 +123,7 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
     assert.equal(T.breakFrames(BR), 9);
     const grass = T.field(BR).getContext('2d').getImageData(28, 72, 1, 1).data;
     assert.ok(grass[1] > grass[0] && grass[1] > grass[2] && grass[3] === 255, 'Floor must contain the opaque green texture');
-    for (const kind of ['solid', 'brick']) {
+    for (const kind of ['solid', 'brick', 'tnt']) {
       const sample = createCanvas(40, 36);
       T.draw(sample.getContext('2d'), BR, kind, 0, 20, 35);
       assert.equal(sample.getContext('2d').getImageData(20, 18, 1, 1).data[3], 255, 'Block texture must fill the cell');
@@ -199,7 +199,26 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
       console.log('PASS: five distinct Bedrock deaths across all 24 timers, including redraw after rewind.');
     }
 
-    // Bedrock plays like an ordinary arena, and drawing it never touches the simulation.
+    // A TNT burst uses the same clock as the flames and is safe to redraw after a rollback.
+    {
+      const g = game(A, BR), i = g.tiles.indexOf(A.Game.T_TNT);
+      assert.ok(i > 0);
+      g.tiles[i - 1] = 0; g.hidden[i - 1] = -1;
+      g.explode(g.dropBomb(g.players[0], i % A.COLS - 1, Math.floor(i / A.COLS)));
+      const frames = new Set();
+      for (let tick = 0; tick < A.K.FLAME; tick++) {
+        if (tick % A.TPR === 0) {
+          const before = g.saveState(), frame = picture(currentDraw, g, tick);
+          assert.deepEqual(g.saveState(), before);
+          frames.add(arenaHash(frame));
+          if (tick === 6) save('bedrock-tnt.png', frame);
+        }
+        g.updateFlames();
+      }
+      assert.equal(frames.size, Math.ceil(A.K.FLAME / A.TPR));
+    }
+
+    // Drawing Bedrock never touches the simulation.
     {
       const a = game(A, BR), b = game(A, BR);
       for (let tick = 0; tick < 1200; tick++) {

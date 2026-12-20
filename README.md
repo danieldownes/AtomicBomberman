@@ -21,8 +21,8 @@ Besides the original game, the port adds:
 * **Child-friendly and uncensored voice presets.**
 * **Idle animations** that were cut from the original.
 * **An extra 8-bit "Classic" arena.**
-* **An extra "Bedrock" arena** with block miners, team-coloured shorts, five death animations
-  and its own techno track, *Bedrock Boogie*.
+* **An extra "Bedrock" arena** with block miners, team-coloured shorts, five death animations,
+  wall-breaking TNT and its own techno track, *Bedrock Boogie*.
 * **Bad Bomber:** human players can throw bombs from hovering carts after defeat, with an optional
   Super setting that lets a cart-bomb kill earn re-entry. Available in local and network battles.
 * **A Dangerous computer player** that sees the board as it will burn, never lays a bomb it can't get

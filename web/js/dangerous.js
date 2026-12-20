@@ -137,7 +137,7 @@
   function danger(g, self, s, e) {
     s.fill(NEVER); e.fill(0); bombHere.fill(-1);
     if (riskOut) riskOut.fill(0);
-    for (let c = 0; c < N; c++) gone[c] = g.tiles[c] !== 2 ? 0 : g.brickT[c] > 0 ? g.brickT[c] : NEVER;
+    for (let c = 0; c < N; c++) gone[c] = g.tiles[c] === 0 ? 0 : g.brickT[c] || NEVER;
     let nb = 0, np = 0;
     for (const b of g.bombs) {
       if (!b || b.dead || b === moved || b.motion === 3 || nb >= MAXB - 8 || np >= MAXPOS - 2 * (COLS + ROWS)) continue;
@@ -244,7 +244,14 @@
         x += DX[d]; y += DY[d];
         if (x < 0 || y < 0 || x >= COLS || y >= ROWS) break;
         const c = idx(x, y), tile = g.tiles[c];
-        if (tile === 1) break;
+        if (tile === 1 && gone[c] > t) break;
+        if (tile === AB.Game.T_TNT && gone[c] > t) {
+          for (const a of g.tntBlast(c)) {
+            burn(a, t, s, e);
+            gone[a] = Math.min(gone[a], g.tiles[a] === 2 ? t + K.BRICK : t);
+          }
+          break;
+        }
         burn(c, t, s, e);
         if (tile === 2 && gone[c] > t) { if (gone[c] === NEVER) gone[c] = t + K.BRICK; break; }
         const j = bombHere[c];
@@ -268,6 +275,10 @@
         if (x < 0 || y < 0 || x >= COLS || y >= ROWS) break;
         const c = idx(x, y);
         if (g.tiles[c] === 1) break;
+        if (g.tiles[c] === AB.Game.T_TNT) {
+          for (const a of g.tntBlast(c)) out[a] = 1;
+          break;
+        }
         out[c] = 1;
         if (g.tiles[c] === 2 || g.bombAt[c] >= 0) break;
       }
@@ -706,7 +717,7 @@
         if (!AB.inArena(x, y)) break;
         const c = idx(x, y), t = g.tiles[c];
         if (t === 1) break;
-        if (t === 2) { if (g.brickT[c] <= 0 && S0[c] >= NEVER) worth += Math.floor(P.brick * greed / 100); break; }
+        if (t === 2 || t === AB.Game.T_TNT) { if (g.brickT[c] <= 0 && S0[c] >= NEVER) worth += Math.floor(P.brick * greed / 100); break; }
         if (g.items[c] >= 0) { if (ITEM[g.items[c]] > 0) worth -= Math.floor(P.burnItem * greed / 100); break; }
         if (g.bombAt[c] >= 0) break;
       }
@@ -1003,10 +1014,10 @@
 
   // what bombing from cell c would do, roughly (bricks it breaks, enemies in its blast, less teammates),
   // if it could get out of the blast's way to a safe cell (or a warp hole) within `depth` steps; 0 if
-  // not. Fills arm[] with the blast.
+  // not. Fills arm[] with the blast and tracks any extra squares lit by TNT.
   function spotWorth(g, p, c, range, depth, keen, greed) {
     const x = c % COLS, y = (c - x) / COLS;
-    let bricks = 0;
+    let bricks = 0, tnt = null;
     for (let d = 0; d < 4; d++) {
       let l = 0, x2 = x, y2 = y;
       for (; l < range; l++) {
@@ -1014,6 +1025,12 @@
         if (!AB.inArena(x2, y2)) break;
         const c2 = idx(x2, y2), t = g.tiles[c2];
         if (t === 1) break;
+        if (t === AB.Game.T_TNT) {
+          if (!tnt) tnt = new Set();
+          for (const a of g.tntBlast(c2)) tnt.add(a);
+          if (S0[c2] >= NEVER) bricks++;
+          break;
+        }
         if (t === 2) { if (g.brickT[c2] <= 0 && S0[c2] >= NEVER) bricks++; l++; break; }
         if (g.bombAt[c2] >= 0 || g.items[c2] >= 0) { l++; break; }
       }
@@ -1021,7 +1038,7 @@
     }
     let caught = 0, mates = 0;
     for (const o of g.players) {
-      if (!inBlast(c, AB.cellX(o.x), AB.cellY(o.y))) continue;
+      if (!inBlast(c, AB.cellX(o.x), AB.cellY(o.y), tnt)) continue;
       if (enemy(g, p, o)) caught++; else if (mate(g, p, o)) mates++;
     }
     if (!bricks && !caught) return 0;
@@ -1039,13 +1056,14 @@
         if (seenC[c2] === stampC || S0[c2] < NEVER || (keepOff[c2] & walk & ~AMBUSH)) continue;
         if (warpTo[c2] >= 0) { if (!(keepOff[warpTo[c2]] & AMBUSH)) { out = true; break; } continue; }
         seenC[c2] = stampC; distC[c2] = distC[c1] + 1; queC[n++] = c2;
-        if (!risk[c2] && !inBlast(c, x2, y2)) { out = true; break; }
+        if (!risk[c2] && !inBlast(c, x2, y2, tnt)) { out = true; break; }
       }
     }
     return out ? Math.max(0, Math.floor(bricks * P.spot * greed / 100) + (caught - mates) * P.hunt * keen) : 0;
   }
   // is (x2, y2) in the blast spotWorth() last measured from cell c?
-  function inBlast(c, x2, y2) {
+  function inBlast(c, x2, y2, tnt) {
+    if (tnt && tnt.has(idx(x2, y2))) return true;
     const x = c % COLS, y = (c - x) / COLS;
     if (x2 === x) return y2 === y || (y2 < y ? y - y2 <= arm[0] : y2 - y <= arm[2]);
     if (y2 === y) return x2 > x ? x2 - x <= arm[1] : x - x2 <= arm[3];

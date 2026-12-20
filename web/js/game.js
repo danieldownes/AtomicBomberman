@@ -13,7 +13,7 @@
 (function (AB) {
   const { COLS, ROWS, CW, CH, DX, DY, TPR, SUB } = AB;
   const N = COLS * ROWS;
-  const T_BLANK = 0, T_SOLID = 1, T_BRICK = 2;
+  const T_BLANK = 0, T_SOLID = 1, T_BRICK = 2, T_TNT = 3;
   const PW = AB.PW, DIS = AB.DIS;
   const hasPoops = p => p.dis[DIS.POOPS] || p.dis[DIS.CRACKPOOPS];
   const V = AB.val;
@@ -178,6 +178,7 @@
       // arrows / conveyors / warps sit on open floor
       for (let i = 0; i < N; i++) if (this.extras[i] && this.extras[i].t !== 'trampoline' && this.tiles[i] === T_BRICK) this.tiles[i] = T_BLANK;
       this.placePowerups();
+      if (this.level === AB.BEDROCK_LEVEL) this.placeTNT();
       // Gold Bomberman roulette prize for the previous match winner
       for (const p of this.players) {
         if (p.bonus === undefined || p.bonus < 0) continue;
@@ -185,6 +186,24 @@
         else if (p.bonus === PW.BADDISEASE) this.infect(p, 3);
         else if (p.bonus === PW.RANDOM) this.collect(p, PW.RANDOM);
         else this.givePower(p, p.bonus, 1, true);
+      }
+    }
+    placeTNT() {
+      const candidates = [], enclosed = [], placed = [];
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        if (this.tile(x, y) !== T_SOLID || this.extras[idx(x, y)]) continue;
+        if (this.players.some(p => Math.abs(AB.cellX(p.x) - x) <= 1 && Math.abs(AB.cellY(p.y) - y) <= 1)) continue;
+        const surrounded = DX.every((dx, d) => this.tile(x + dx, y + DY[d]) === T_SOLID);
+        (surrounded ? enclosed : candidates).push({ x, y });
+      }
+      this.rng.shuffle(candidates);
+      // Prefer widely spaced, exposed blocks. A buried corner can still chain from adjacent TNT.
+      for (const [pool, gap] of [[candidates, 5], [candidates, 3], [candidates, 1], [enclosed, 1]]) for (const cell of pool) {
+        const { x, y } = cell;
+        if (placed.some(p => Math.abs(p.x - x) < gap && Math.abs(p.y - y) < gap)) continue;
+        this.tiles[idx(x, y)] = T_TNT;
+        placed.push(cell);
+        if (placed.length === 4) return;
       }
     }
     clearBricksAround(x, y) {
@@ -925,14 +944,54 @@
           if (this.items[i] >= 0 && this.itemSafe[i] <= 0) { this.burnItem(x, y); break; }
           const t = this.tiles[i];
           if (t === T_SOLID) break;
-          if (t === T_BRICK) {
-            if (this.brickT[i] <= 0) { this.brickT[i] = K.BRICK; this.ev({ t: 'brick', x, y }); }
-            break;
-          }
+          if (t === T_TNT) { this.explodeTNT(i, b); break; }
+          if (t === T_BRICK) { this.breakBrick(x, y); break; }
           if (this.brickT[i] > 0) break;
           const last = l === b.range - 1;
           this.setFlame(x, y, (last ? 'tip' : 'mid') + AB.DIRNAME[d], owner, b.color, b.gold);
         }
+      }
+    }
+    breakBrick(x, y) {
+      const i = idx(x, y);
+      if (this.brickT[i] > 0) return;
+      this.brickT[i] = K.BRICK;
+      this.ev({ t: 'brick', x, y });
+    }
+    // Shared by the simulation and computer players. Visiting a newly added TNT expands
+    // its own square too, with each affected cell visited once even when squares overlap.
+    tntBlast(start, parts) {
+      const cells = new Set([start]);
+      for (const c of cells) {
+        if (this.tiles[c] !== T_TNT) continue;
+        const cx = c % COLS, cy = Math.floor(c / COLS);
+        for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) {
+          if (!AB.inArena(x, y)) continue;
+          const i = idx(x, y);
+          cells.add(i);
+          // Which ninth of the explosion to draw, with the centre on each TNT.
+          if (parts) parts[i] = this.tiles[i] === T_TNT ? 4 : 4 + (y - cy) * 3 + x - cx;
+        }
+      }
+      return cells;
+    }
+    explodeTNT(start, b) {
+      const parts = [], cells = this.tntBlast(start, parts);
+      // Clear the whole footprint before any secondary bomb can hit the same TNT again.
+      for (const i of cells) {
+        const x = i % COLS, y = Math.floor(i / COLS), tile = this.tiles[i];
+        if (tile === T_TNT) {
+          this.snd(200, 299);
+          this.ev({ t: 'explode', x, y, tnt: true });
+        }
+        if (tile === T_BRICK) this.breakBrick(x, y);
+        else this.tiles[i] = T_BLANK;
+        this.setFlame(x, y, 'tnt' + parts[i], b.owner, b.color, b.gold);
+      }
+      for (const i of cells) {
+        this.burnItem(i % COLS, Math.floor(i / COLS));
+        const other = this.bombs[this.bombAt[i]];
+        if (other && !other.dead) this.explode(other);
       }
     }
     burnItem(x, y) {
@@ -946,7 +1005,7 @@
     setFlame(x, y, kind, owner, color, gold) {
       const i = idx(x, y);
       // centres win over arms, arms over tips (prettier overlaps)
-      const rank = (k) => (k === 'center' ? 3 : k && k.startsWith('mid') ? 2 : 1);
+      const rank = (k) => (k && k.startsWith('tnt') ? 4 : k === 'center' ? 3 : k && k.startsWith('mid') ? 2 : 1);
       if (this.flameT[i] <= 0 || rank(kind) >= rank(this.flameKind[i]) || this.flameT[i] < K.FLAME / 2) this.flameKind[i] = kind;
       this.flameT[i] = K.FLAME;
       this.flameOwner[i] = owner; this.flameColor[i] = color; this.flameGold[i] = gold ? 1 : 0;
@@ -1222,6 +1281,6 @@
       return h >>> 0;
     }
   }
-  Game.T_BLANK = T_BLANK; Game.T_SOLID = T_SOLID; Game.T_BRICK = T_BRICK;
+  Game.T_BLANK = T_BLANK; Game.T_SOLID = T_SOLID; Game.T_BRICK = T_BRICK; Game.T_TNT = T_TNT;
   AB.Game = Game;
 })(window.AB);

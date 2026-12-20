@@ -62,7 +62,7 @@
       ctx.strokeStyle = 'rgba(248,216,72,0.6)'; ctx.strokeRect(359.5, 95.5, 241, 217);
       if (lvl !== null) {
         G.text(ctx, AB.levelName(lvl), 480, 322, WHITE, 'font1', 1);
-        const note = lvl === AB.CLASSIC_LEVEL ? 'port addition: 8-bit theme' : lvl === AB.BEDROCK_LEVEL ? 'block miners & Bedrock Boogie' : NOTE[lvl];
+        const note = lvl === AB.CLASSIC_LEVEL ? 'port addition: 8-bit theme' : lvl === AB.BEDROCK_LEVEL ? 'TNT breaks walls in a 3x3 blast' : NOTE[lvl];
         if (note) G.text(ctx, '(' + note + ')', 480, 344, CYAN, 'font0', 1);
       }
       G.text(ctx, 'Up/Down: choose   Enter/Space: tick   Esc: back', 320, 412, GREY, 'font0', 1);

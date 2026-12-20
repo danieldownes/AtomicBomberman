@@ -97,6 +97,13 @@ function run(o) {
   const mkGame = (AB) => {
     const S = Object.assign(AB.defaultSettings(), { playTime: 150, enclosement: 1, lostNetToAI: o.lostNetToAI !== false, aiFinale: true, countdown: true, teamPlay: !!o.teams, badBomber: o.badBomber || 0, goldBomberman: !!o.bonus });
     const g = new AB.Game({ settings: S, scheme: D.schemes[o.scheme || 'basic'], level: o.level || 0, seed: o.seed, players: players.map(p => Object.assign({}, p, { bonus: AB.goldBonus(p, o.bonus, S) })), match: {} });
+    if (o.tnt) {
+      // On Basic, the square west of every pillar is either dirt or floor.
+      const i = g.tiles.indexOf(AB.Game.T_TNT);
+      if (i < 0) throw Error('Bedrock has no TNT');
+      g.tiles[i - 1] = 0; g.hidden[i - 1] = -1;
+      g.dropBomb(g.players[0], i % AB.COLS - 1, Math.floor(i / AB.COLS)).fuse = 64;
+    }
     if (o.scriptedCart) {
       g.tiles.fill(0); g.items.fill(-1); g.hidden.fill(-1); g.extras.fill(null);
       [[2,1],[2,2],[12,9]].forEach(([x,y],i)=>{g.players[i].x=AB.cellCenterX(x);g.players[i].y=AB.cellCenterY(y);});
@@ -157,7 +164,7 @@ function run(o) {
   S.forEach((s, c) => { const sim = s.simulate.bind(s); s.simulate = (t, out) => { sim(t, out); last[c].set(t, s.snaps.get(t)); }; });
 
   const ref = mkGame(ctxs[nc].AB);
-  let refTick = 0, dropFrom = null, dropC = -1, bad = null, compared = 0, sawCartReturn = false;
+  let refTick = 0, dropFrom = null, dropC = -1, bad = null, compared = 0, sawCartReturn = false, sawTNT = false;
   // the replay runs on as far as every computer has confirmed (and made the corrections that came in)
   const advanceRef = () => {
     const live = [...Array(nc).keys()].filter(c => alive[c]);
@@ -173,6 +180,7 @@ function run(o) {
         slotsOf[c].forEach((pi, j) => { arr[pi] = a[j]; });
       }
       ref.step(arr);
+      if (o.tnt && ref.events.some(e => e.tnt)) sawTNT = true;
       if (o.scriptedCart && ref.players[0].alive && ref.players[0].cartSerial) sawCartReturn = true;
       const rs = ref.saveState(), rh = deepHash(rs);
       for (const c of live) {
@@ -225,6 +233,7 @@ function run(o) {
     advanceRef();
   }
   advanceRef();
+  if (o.tnt && !sawTNT && !bad) bad = { why: 'No TNT exploded during the replay' };
   if (o.scriptedCart && !sawCartReturn && !bad) bad = { why: 'Scripted Super cart kill/re-entry never occurred' };
   const desync = S.filter((s, c) => alive[c] && s.desync).map(s => s.desync);
   // a round that ended on one computer has to end on all of them
@@ -238,6 +247,7 @@ const ALL = ['easy', 'medium', 'original', 'hard', 'dangerous'];
 const SCHEMES = ['basic', 'airchaos', 'confused', 'pingpong', 'bman93', 'neil', 'obstacle', 'chicane'];
 const BASE = { humans: [1, 1, 1], ais: ALL, frames: 4000, oneway: 9, jitter: 4, loss: 0.05, spikes: 0.002, spikeLen: 40, spikeExtra: 25, delay: 2, maxRollback: 20 };
 const SCENARIOS = {
+  tnt:      ['Bedrock TNT under latency, packet loss and rollback', () => ({ level: 12, tnt: true, frames: 1200, oneway: 14, delay: 4, maxRollback: 30 })],
   goldTeam: ['whole-team Gold Bomberman prize under latency, loss, rollback and disconnects', r => ({ teams:[0,0,0,1,1,1,1,1], bonus:{slot:0,team:0,pw:[3,5,8,9,10,2,11,12][r%8]}, oneway:18,jitter:8,delay:4,maxRollback:30,drop:{c:1,at:500,notice:35} })],
   poop:     ['POOPS and CRACKPOOPS bomb appearance persists through multiplayer rollback and loss', r => ({ poops: true, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
   cartRevive: ['scripted cart throw, kill and Super re-entry with 600 ms ping and packet loss', r => ({ badBomber: 2, scriptedCart: true, humans: [1,1,1], ais: [], oneway:18, jitter:8, delay:4, maxRollback:30, frames:1500 })],
