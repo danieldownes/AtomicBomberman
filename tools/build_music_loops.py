@@ -18,7 +18,7 @@ import base64, os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSIC = os.path.join(ROOT, 'web', 'audio', 'music')
 LOOPED = ['menu', 'battle', 'pyramid', 'sewer']        # keep in step with AB.audio.MUSIC_LOOPS
-WHOLE = ['lose', 'draw', 'win']                         # loop the whole track (Infinity there)
+WHOLE = ['lose', 'draw', 'win', 'bedrock']             # loop the whole track (Infinity there)
 
 
 def wrap(name):

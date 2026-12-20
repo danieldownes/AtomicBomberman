@@ -19,6 +19,9 @@
   // older saves had a single "Disable music during gameplay" switch
   if (AB.settings.noGameMusic) { AB.settings.gameMusic = {}; for (const t of AB.MUSIC_TRACKS) AB.settings.gameMusic[t.id] = false; }
   delete AB.settings.noGameMusic;
+  // Keep "Untick all" silent for players who saved before Bedrock had its own track.
+  const tracks = AB.settings.gameMusic;
+  if (tracks && !('bedrock' in tracks) && AB.MUSIC_TRACKS.every(t => t.id === 'bedrock' || tracks[t.id] === false)) tracks.bedrock = false;
   AB.saveSettings = () => save('ab_settings', AB.settings);
   // Network play has game volumes of its own (lower to start with, so voice chat comes through): from
   // the network lobby on the game plays at those, and back on the main menu at the usual ones again.

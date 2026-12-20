@@ -379,7 +379,8 @@
   A.MUSIC_LOOPS = { menu: 26.865488, battle: 129.642177, pyramid: 116.321179, sewer: 107.047528,
     // the end-of-round tracks (results, draw, match won) run from their last note straight into
     // their first, so the whole track loops: no gap, and no fresh start each time round
-    lose: Infinity, draw: Infinity, win: Infinity };
+    lose: Infinity, draw: Infinity, win: Infinity,
+    bedrock: Infinity };  // already cut to a 72-bar loop
   const loopCache = new Map();               // name -> loop buffer (the short ones: menu, results, draw, win)
   let wl = null;                             // the Web Audio loop playing: { name, src }
   const canFetch = () => !!window.fetch && location.protocol !== 'file:';

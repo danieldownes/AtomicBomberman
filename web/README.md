@@ -297,10 +297,12 @@ of the ticked ones.
 * *Classic (8-bit)* is an extra arena added by the port. It uses the NES-style bombermen and
   power-up icons found unused on the CD (CLASSICS.ANI). Its tiles, bricks, bombs, flames, floor
   and chiptune music are new, made for this port.
-* *Bedrock* is a second extra arena: bedrock walls, grass floors and breakable grass-topped dirt
-  that crumbles in nine frames, new generated pixel art. It plays like Green Acres, uses the Mine
-  Shaft music, and its textures load the first time it comes up. If they can't be downloaded, that
-  round uses Green Acres' terrain and the next one tries again.
+* *Bedrock* plays like Green Acres, with bedrock walls, grass floors and grass-topped dirt that
+  crumbles in nine frames. Its textures load on first use. If the download fails, the round uses
+  Green Acres' terrain and the next one tries again.
+  Its theme, *Bedrock Boogie*, is a 72-bar techno loop made with [Suno](https://suno.com/terms)
+  on the Free plan for personal, non-commercial use. Preview it in **Options > Gameplay Music**.
+  Only Bedrock rounds can play it, including when shuffle is on.
 
 ## Schemes
 
@@ -445,7 +447,7 @@ img/victory-base.png, victory-mask.png   the shared original win scene and its m
 img/icons/green-*, favicon-green.ico, manifest.webmanifest   the site icon: a generated green
                     bomberman's head based on the original title and victory artwork (16-48 px
                     for tabs, 180 px for iPhones/iPads, 192/512 px for "add to home screen")
-audio/music/        the 17 music tracks, plus classic.mp3 (new)
+audio/music/        the 17 original tracks, plus classic.mp3 and bedrock.mp3
 audio/clips/        all 2,010 sound clips from the CD, one small script each, loaded when needed
 intro/              the CD's intro movie, re-encoded (WebM, with MP4 as a fallback)
 ```

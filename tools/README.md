@@ -23,6 +23,9 @@ pycdlib, plus ffmpeg. The victory-art build also needs Node.js with `sharp` avai
    * `python build_campaigns.py ../extracted/DATA/RES ../web` converts the campaign stages (`*.CAM`).
    * `python build_classic.py ../web` draws the Classic arena (`data/classic.js`, `img/field11.png`).
      `python make_chiptune.py classic.wav` writes its music; encode that to `audio/music/classic.mp3`.
+   * `web/audio/music/bedrock.mp3` is a 140 BPM instrumental from Suno (Free plan, personal
+     non-commercial use). The 72-bar edit of *Bedrock Boogie* runs from 20.738 to 144.163 seconds
+     in the first take, with a 95 ms crossfade into the lead-in before the first beat.
    * `python tools/build_music_loops.py` (from the repository root) writes `audio/music/<name>.js`
      for the seamlessly looped tracks, so they loop from disk (file://) too; `--measure` (ffmpeg,
      numpy, scipy) prints where each track's opening comes round again (`AB.audio.MUSIC_LOOPS`).

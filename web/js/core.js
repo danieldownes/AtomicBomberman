@@ -120,11 +120,10 @@ window.AB = window.AB || {};
   AB.LEVELS = AB.BEDROCK_LEVEL + 1;
   AB.levelName = (n) => (n === AB.CLASSIC_LEVEL ? 'Classic (8-bit)' : n === AB.BEDROCK_LEVEL ? 'Bedrock' : AB.msg(150 + n, 'Level ' + n));
   AB.SETUP_MUSIC = 'win';                // SOUNDLST 1020, local and network match setup
-  // (Bedrock has no music of its own: it borrows the Mine Shaft track)
-  AB.LEVEL_MUSIC = ['grnacres', 'generic', 'hockey', 'pyramid', 'mineshft', 'battle', 'gieger', 'haunted', 'ocean', 'swamp', 'sewer', 'classic', 'mineshft'];
+  AB.LEVEL_MUSIC = ['grnacres', 'generic', 'hockey', 'pyramid', 'mineshft', 'battle', 'gieger', 'haunted', 'ocean', 'swamp', 'sewer', 'classic', 'bedrock'];
   // tracks that can be ticked for gameplay (Options > Gameplay Music); the menu/title themes are
   // off by default, the short jingles (win/lose/draw/network) are not offered
-  AB.MUSIC_TRACKS = AB.LEVEL_MUSIC.map((t, i) => ({ id: t, name: AB.levelName(i), on: true })).filter((t, i, a) => a.findIndex(u => u.id === t.id) === i)
+  AB.MUSIC_TRACKS = AB.LEVEL_MUSIC.map((id, i) => ({ id, name: i === AB.BEDROCK_LEVEL ? 'Bedrock Boogie' : AB.levelName(i), on: true }))
     .concat([{ id: 'title', name: 'Title Theme', on: false }, { id: 'menu', name: 'Menu Theme', on: false }]);
   AB.trackOn = (S, id) => {
     const m = S.gameMusic || {};
@@ -134,7 +133,8 @@ window.AB = window.AB || {};
   // music for a round: the level's own track if it is ticked (or shuffle among the ticked ones)
   let lastTrack = null;
   AB.gameTrack = function (S, level) {
-    const on = AB.MUSIC_TRACKS.filter(t => AB.trackOn(S, t.id)).map(t => t.id);
+    // Keep the Bedrock theme out of other arenas, even on shuffle or fallback.
+    const on = AB.MUSIC_TRACKS.filter(t => (level === AB.BEDROCK_LEVEL || t.id !== 'bedrock') && AB.trackOn(S, t.id)).map(t => t.id);
     if (!on.length) return null;
     const own = AB.LEVEL_MUSIC[level] || 'generic';
     if (S.musicOrder !== 'shuffle' && on.includes(own)) return (lastTrack = own);

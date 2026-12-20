@@ -87,6 +87,28 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
     assert.equal(BR, A.LEVELS - 1, 'Bedrock is the last arena');
     assert.ok(A.arenaOn(A.settings, BR), 'Bedrock is in the random set by default');
 
+    // The new theme can be previewed or muted like other music, but never leaks
+    // into other arenas via shuffle or fallback. Disk and HTTP play the same MP3.
+    {
+      const s = A.defaultSettings();
+      assert.equal(A.gameTrack(s, BR), 'bedrock');
+      assert.equal(A.gameTrack(s, 4), 'mineshft');
+      for (const track of A.MUSIC_TRACKS) s.gameMusic[track.id] = track.id === 'bedrock';
+      for (const order of ['level', 'shuffle']) {
+        s.musicOrder = order;
+        for (let level = 0; level < BR; level++) assert.equal(A.gameTrack(s, level), null);
+        assert.equal(A.gameTrack(s, BR), 'bedrock');
+      }
+      s.gameMusic.bedrock = false;
+      assert.equal(A.gameTrack(s, BR), null);
+      let disk;
+      vm.runInNewContext(source('audio/music/bedrock.js'), { AB_MUSIC: (id, data) => {
+        assert.equal(id, 'bedrock'); disk = Buffer.from(data, 'base64');
+      } });
+      assert.deepEqual(disk, fs.readFileSync(path.join(web, 'audio/music/bedrock.mp3')));
+      console.log('PASS: arena music selection, shuffle, silence and offline track.');
+    }
+
     // Textures load only for Bedrock, once.
     const requests = env.requests();
     for (let level = 0; level < BR; level++) assert.equal(await T.load(level), true);
