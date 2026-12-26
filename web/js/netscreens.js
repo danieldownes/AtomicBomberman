@@ -303,7 +303,7 @@
     NM.pending = NM.pending.filter(d => d.round !== cfg.round);
     if (NP.room && NP.room.host) {
       NP.room.inGame = true;
-      for (const m of NP.room.members) m.lastInput = performance.now();
+      for (const m of NP.room.members) { const c = comps.indexOf(m.id); m.lastInput = c >= 0 && !s.gone(c) ? performance.now() : 0; }
       // players whose computer left before this round started
       const gone = new Set(cfg.players.filter(p => !p.ai && p.owner && !NP.room.members.some(m => m.id === p.owner)).map(p => p.owner));
       for (const id of gone) NM.memberLost({ id });
