@@ -204,8 +204,8 @@
     const step = Math.min(22, 230 / Math.max(1, items.length));
     items.forEach((k, i) => {
       ctx.save(); ctx.translate(x + i * step, y); ctx.scale(scale, scale);
-      if (k === 'ai') { ctx.scale(0.62, 0.62); G.draw(ctx, 'stand south', 0, 0, 2, 3 + (i % 6), true); }
-      else G.draw(ctx, k + ' south', 0, 0, 18, -1, true);
+      if (k === 'ai') { ctx.scale(0.62, 0.62); G.draw(ctx, 'stand south', 0, 2, 21, 3 + (i % 6)); }
+      else G.draw(ctx, k + ' south', 0, 0, 18, -1);
       ctx.restore();
     });
     return items.length;

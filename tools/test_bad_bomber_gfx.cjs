@@ -23,8 +23,8 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     assert.equal(A.BAD_BOMBER.scale,0.62*1.25,'Carts must be 25% larger');
     for(const mode of [0,1,2]){
       const g={badBomberEnabled:()=>mode>0};
-      assert.deepEqual(Array.from(A.render.worldPoint(g,20,64)),[20,64],'Bad Bomber must not move or scale the arena origin');
-      assert.deepEqual(Array.from(A.render.worldPoint(g,620,460)),[620,460],'Bad Bomber must not move or scale the arena boundary');
+      assert.deepEqual(Array.from(A.render.worldPoint(g,A.OX,A.OY)),[20,68],'Bad Bomber must not move or scale the arena origin');
+      assert.deepEqual(Array.from(A.render.worldPoint(g,A.OX+A.COLS*A.CW,A.OY+A.ROWS*A.CH)),[620,464],'Bad Bomber must not move or scale the arena boundary');
     }
     // Exercise the actual local setup control, including default selection and persisted changes.
     let music;

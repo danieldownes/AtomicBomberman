@@ -9,7 +9,9 @@ window.AB = window.AB || {};
   AB.W = 640; AB.H = 480;
   AB.COLS = 15; AB.ROWS = 11;
   AB.CW = 40; AB.CH = 36;           // cell size in pixels
-  AB.OX = 20; AB.OY = 64;           // arena origin on the 640x480 screen
+  // BM95 0x42647a centres the field horizontally and leaves 16 px below the last row.
+  AB.OX = (AB.W - AB.COLS * AB.CW) / 2;
+  AB.OY = AB.H - AB.ROWS * AB.CH - 16;
   AB.MAXP = 10;                     // max players
 
   // ---- version (index.html; stamped by .github/workflows/pages.yml on deploy) ----

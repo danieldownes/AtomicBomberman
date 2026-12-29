@@ -61,6 +61,9 @@ To inspect the files:
   loading progress, cancellation, failure/retry, complete frame/image coverage, source sizes,
   per-arena lazy loading and unchanged simulation. It renders menu, arena and winner-colour
   previews into `output/hd/` using native Canvas, entirely offline.
+* `node tools/test_sprite_registration.cjs` uses the same dependencies to check the original
+  sprite anchors in Retro and HD. It exercises a left punch, all 13 corner reactions, the last
+  row of Green Acres, flame offsets and the opacity of every power-up frame.
 * The optional HD pack is in `web/hd/`. `output/hd/jobs.json` records imagegen jobs and
   `output/hd/prompts/` records their prompts. `node tools/build_hd.cjs accept ID IMAGE.png`
   copies a generated image into the local build cache, registers animation cels against the

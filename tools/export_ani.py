@@ -10,7 +10,9 @@ def frame_image(c, pal=None):
     if c['type']==4:
         px,_=rle16(c['data'], w*h)
         px=px[:w*h]+[c['keyb']]*(w*h-len(px))
-        key=c['keyb']
+        # BM95 0x41c837 tests CIMG flag 0x04 before using the colour key.
+        # POWERS.ANI has a zero key but no flag. Its black pixels are opaque.
+        key=c['keyb'] if c['flags'] & 4 else None
         im=Image.new('RGBA',(w,h)); im.putdata([(0,0,0,0) if v==key else rgb555(v)+(255,) for v in px]); return im
     elif c['type']==11:
         # 8-bit paletted, palette in c['pal'] (1024 bytes BGRA?)
@@ -43,6 +45,10 @@ def export(fn):
         if not c: imgs.append(None); meta.append(None); continue
         im=frame_image(c)
         bb=im.getbbox()
+        # Keep the HD atlas registration of the small, black-padded MISC indicators.
+        # Cell-sized images retain the entire rectangle, including black edges.
+        if c['type']==4 and not (c['flags'] & 4) and im.size != (40,36):
+            bb=im.convert('RGB').getbbox() or bb
         if bb is None: bb=(0,0,1,1)
         crop=im.crop(bb)
         imgs.append(crop); meta.append((bb[0],bb[1],c['hx'],c['hy'],f['name']))

@@ -11,8 +11,9 @@
   // Top carts overlap the scoreboard; the other sides stay at the screen edges.
   Rn.cartPoint = AB.cartPoint;
 
-  // anchors: tiles/items/bombs use the cell's bottom-centre with the frame hotspot (no sequence
-  // offsets), flames and bombermen use the cell centre + the per-state offsets stored in the .ANI.
+  // The simulation tracks cell centres. BM95 0x42655f anchors sprites at the
+  // last pixel of the cell, with a separate offset for each flame segment.
+  const footOffset = CH - 1 - (CH >> 1);
   const cellL = (x) => OX + x * CW, cellT = (y) => OY + y * CH;
   const FALL = 20, LAND = 12, CHIPS = 32;   // ticks: a closing-in block's fall, its landing flash and dust, flying chips
   const CHIP_COL = ['#2c2824', '#5e574d', '#8e8475', '#c9bfae', '#e6dccb'];
@@ -38,7 +39,7 @@
     }
     ctx.restore();
   }
-  const bottomX = (x) => cellL(x) + 20, bottomY = (y) => cellT(y) + 35;
+  const bottomX = (x) => AB.cellCenterX(x), bottomY = (y) => cellT(y) + CH - 1;
 
   // "Classic" arena (port addition): CLASSICS.ANI players/icons + 8-bit tiles, bombs and flames
   const CLASSIC_PW = { [AB.PW.BOMB]: 'classic power bomb', [AB.PW.FLAME]: 'classic power flame', [AB.PW.KICK]: 'Classic power kick',
@@ -141,7 +142,7 @@
       if (it < 0) continue;
       const name = (classic && CLASSIC_PW[it]) || AB.PW_SEQ[it];
       const frame = it === AB.PW.MOUNT ? Math.floor(t / 12) : it === AB.PW.RANDOM ? Math.floor(t / 3) : 0;
-      G.draw(ctx, name, frame, bottomX(x), bottomY(y) - (classic && CLASSIC_PW[it] ? 2 : 0), -1, classic && !!CLASSIC_PW[it]);
+      G.draw(ctx, name, frame, bottomX(x), bottomY(y), -1);
     }
     // flames
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
@@ -157,7 +158,7 @@
         continue;
       }
       const name = classic ? 'nes flame ' + g.flameKind[i] : 'flame ' + g.flameKind[i] + ' green';
-      G.draw(ctx, name, st, cellL(x) + 20, cellT(y) + 18, g.flameGold[i] ? 'gold' : g.flameColor[i], true);
+      G.draw(ctx, name, st, bottomX(x), classic ? AB.cellCenterY(y) : bottomY(y) - (CH >> 1), g.flameGold[i] ? 'gold' : g.flameColor[i], true);
     }
     // ground bombs and their shadows for flying ones
     const sprites = [];
@@ -168,13 +169,13 @@
       if (b.dud && b.t > AB.K.FUSE && !classic) seq = 'bomb regular green dud';
       const h = b.motion === 2 && b.fly ? b.fly.h : 0;
       sprites.push({ y: b.y + (h ? 40 : -1), fn: () => {
-        if (h) G.draw(ctx, 'shadow', 0, b.x, b.y + 16, -1, false);
-        let x = b.x, y = b.y + 17 - h;
+        if (h) G.draw(ctx, 'shadow', 0, b.x, b.y + footOffset, -1, false);
+        let x = b.x, y = b.y + footOffset - h;
         if (b.cartLaunch && b.motion === 2 && g.tick - b.dropTick < 18 && cartsEnabled(g)) {
           // The physical rail is at the screen edge. Blend the launch from the cart's
           // hands into the original airborne path, without changing collision or timing.
           const [sx, sy] = AB.cartCenter(b.cartLaunch.edge, b.cartLaunch.offset);
-          const [wx, wy] = Rn.worldPoint(g, AB.cellCenterX(b.cx), AB.cellCenterY(b.cy) + 17);
+          const [wx, wy] = Rn.worldPoint(g, AB.cellCenterX(b.cx), AB.cellCenterY(b.cy) + footOffset);
           const weight = 1 - (g.tick - b.dropTick) / 18;
           x += (sx - wx) * weight; y += (sy - wy) * weight;
         }
@@ -190,7 +191,7 @@
         ctx.save();
         if (!a.alive) { ctx.globalAlpha = Math.max(0, 1 - a.dieT / 45); if ((a.dieT >> 2) & 1) ctx.filter = 'brightness(2.2)'; }
         else if (a.type === 2) ctx.globalAlpha = 0.86;
-        G.draw(ctx, name, 0, a.x, a.y + 18 + bob, -1, true);
+        G.draw(ctx, name, 0, a.x, a.y + footOffset + bob, -1);
         ctx.restore();
       } });
     }
@@ -231,7 +232,7 @@
       let h = Math.imul((g.cfg.seed | 0) ^ Math.imul(p.slot + 1, 73856093) ^ spawn, 16777619) >>> 0;
       const dx = h % 40 - 20; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
       const dy = h % 50 - 48 - (p.tramp ? p.tramp.h : 0);
-      G.draw(ctx, 'goldman', Math.floor((elapsed - spawn) / AB.TPR), p.x + dx, p.y + dy, -1, true);
+      G.draw(ctx, 'goldman', Math.floor((elapsed - spawn) / AB.TPR), p.x + dx, p.y + dy, -1);
     }
   }
 
@@ -272,9 +273,9 @@
   }
   // classic players: only walk, stand and death exist, so the special moves show the standing pose
   function drawClassicPlayer(ctx, g, p, t, color, dn) {
-    if (!p.alive) { G.draw(ctx, 'classic death', Math.min(10, Math.floor(p.dieT / (AB.TPR * 3))), p.x, p.y + 17 + p.dieY, color, 'steady'); return; }
-    let y = p.y + 17;
-    if (p.tramp) { G.draw(ctx, 'shadow', 0, p.x, p.y + 14, -1, false); y -= p.tramp.h; }
+    if (!p.alive) { G.draw(ctx, 'classic death', Math.min(10, Math.floor(p.dieT / (AB.TPR * 3))), p.x, p.y + footOffset + p.dieY, color); return; }
+    let y = p.y + footOffset;
+    if (p.tramp) { G.draw(ctx, 'shadow', 0, p.x, p.y + footOffset, -1, false); y -= p.tramp.h; }
     const sp = p.special;
     let d = dn, jx = 0;
     if (sp === 6 || sp === 7) d = AB.DIRNAME[(Math.floor(p.specialT / 3)) & 3];
@@ -288,11 +289,11 @@
       // Keep the player's own tinted helmet and jacket above the saddle.
       ctx.save();
       ctx.beginPath(); ctx.rect(riderX - 24, y - 60, 48, 46); ctx.clip();
-      G.draw(ctx, 'classic stand ' + d, 0, riderX, y, color, 'steady');
+      G.draw(ctx, 'classic stand ' + d, 0, riderX, y, color);
       ctx.restore();
       G.draw(ctx, 'nes bird ' + d, step, p.x, feet, -1, false);
-    } else if (p.moving && !sp) G.draw(ctx, 'classic walk ' + d, [0, 1, 0, 2][Math.floor(p.walkPix / 6) % 4], p.x, y, color, 'steady');
-    else G.draw(ctx, 'classic stand ' + d, 0, p.x + jx, y, color, 'steady');
+    } else if (p.moving && !sp) G.draw(ctx, 'classic walk ' + d, [0, 1, 0, 2][Math.floor(p.walkPix / 6) % 4], p.x, y, color);
+    else G.draw(ctx, 'classic stand ' + d, 0, p.x + jx, y, color);
     if (p.held >= 0) { const b = g.bombs[p.held]; if (b && !b.dead) drawHeldBomb(ctx, b, riderX, y - 52); }
   }
 
@@ -307,7 +308,7 @@
     let color = sick ? (p.color === 1 ? 0 : 1) : p.color;
     if (g.level === AB.BEDROCK_LEVEL) {
       AB.miners.draw(ctx, g, p, t, color);
-      if (p.alive && p.held >= 0) drawCarriedBomb(ctx, g, p, p.y - (p.tramp ? p.tramp.h : 0));
+      if (p.alive && p.held >= 0) drawCarriedBomb(ctx, g, p, p.y + footOffset - (p.tramp ? p.tramp.h : 0));
       return;
     }
     // team colours after a while (TEAM0.PCX white, TEAM1.PCX red), all but the head, which still shows
@@ -319,40 +320,39 @@
       const name = 'die green ' + p.dieAnim;
       const n = G.seqLen(name) || 40;
       const st = Math.min(n - 1, Math.floor(p.dieT / AB.TPR));
-      G.draw(ctx, name, st, p.x, p.y + p.dieY, color, 'steady');
+      G.draw(ctx, name, st, p.x, p.y + footOffset + p.dieY, color);
       return;
     }
-    let y = p.y;
+    let y = p.y + footOffset;
     if (p.tramp) {
-      G.draw(ctx, 'shadow', 0, p.x, p.y + 14, -1, false);
+      G.draw(ctx, 'shadow', 0, p.x, p.y + footOffset, -1, false);
       y -= p.tramp.h;
     }
     const sp = p.special;
-    if (sp === 6 || sp === 7) { G.draw(ctx, 'spin', Math.floor(p.specialT / 2), p.x, y, color, 'steady'); return; }
-    if (sp >= 20) { G.draw(ctx, 'cornerhead ' + (sp - 20), Math.floor(p.specialT / AB.TPR), p.x, y, color, 'steady'); return; }
-    if (sp === 1) { G.draw(ctx, 'kick ' + dn, Math.floor(p.specialT / AB.TPR), p.x, y, color, 'steady'); return; }
-    if (sp === 2) { G.draw(ctx, 'punch ' + dn, Math.floor(p.specialT / AB.TPR) + 1, p.x, y, color, 'steady'); return; }
+    if (sp === 6 || sp === 7) { G.draw(ctx, 'spin', Math.floor(p.specialT / 2), p.x, y, color); return; }
+    if (sp >= 20) { G.draw(ctx, 'cornerhead ' + (sp - 20), Math.floor(p.specialT / AB.TPR), p.x, y, color); return; }
+    if (sp === 1) { G.draw(ctx, 'kick ' + dn, Math.floor(p.specialT / AB.TPR), p.x, y, color); return; }
+    if (sp === 2) { G.draw(ctx, 'punch ' + dn, Math.floor(p.specialT / AB.TPR) + 1, p.x, y, color); return; }
     if (sp === 4) {
-      G.draw(ctx, 'pickup ' + dn, Math.floor(p.specialT / AB.TPR), p.x, y, color, 'steady');
+      G.draw(ctx, 'pickup ' + dn, Math.floor(p.specialT / AB.TPR), p.x, y, color);
       drawCarriedBomb(ctx, g, p, y);
       return;
     }
-    if (sp === 3) { G.draw(ctx, 'stand ' + dn, 0, p.x + ((t >> 1) % 2 ? 1 : -1), y, color, 'steady'); return; }
+    if (sp === 3) { G.draw(ctx, 'stand ' + dn, 0, p.x + ((t >> 1) % 2 ? 1 : -1), y, color); return; }
     if (p.held >= 0) {
-      if (p.moving) G.draw(ctx, 'walkbomb ' + dn, Math.floor(p.walkPix / 3), p.x, y, color, 'steady');
-      else G.draw(ctx, 'standbomb ' + dn, 0, p.x, y, color, 'steady');
+      if (p.moving) G.draw(ctx, 'walkbomb ' + dn, Math.floor(p.walkPix / 3), p.x, y, color);
+      else G.draw(ctx, 'standbomb ' + dn, 0, p.x, y, color);
       drawCarriedBomb(ctx, g, p, y);
       return;
     }
-    if (p.moving) { G.draw(ctx, 'walk ' + dn, Math.floor(p.walkPix / 3), p.x, y, color, 'steady'); return; }
+    if (p.moving) { G.draw(ctx, 'walk ' + dn, Math.floor(p.walkPix / 3), p.x, y, color); return; }
     const idle = p.idleT - AB.IDLE_AFTER * AB.TPS;
     if (idle >= 0 && g.S.idleAnims !== false) {
       const a = AB.IDLE_ANIMS[p.idleN % AB.IDLE_ANIMS.length], seq = G.seqFrom(a.ani, a.seq);
       const st = Math.floor(idle / AB.TPR);
-      // the idle .ANI files put the feet on the hotspot; the stand sequence draws them 19 px lower
-      if (seq && st < seq.states.length) { G.draw(ctx, seq, st, p.x + 2, y + 19, color, 'steady'); return; }
+      if (seq && st < seq.states.length) { G.draw(ctx, seq, st, p.x, y, color); return; }
     }
-    G.draw(ctx, 'stand ' + dn, 0, p.x, y, color, 'steady');
+    G.draw(ctx, 'stand ' + dn, 0, p.x, y, color);
   }
 
   function drawCarriedBomb(ctx, g, p, y) {
@@ -363,8 +363,8 @@
       const curve = [AB.val(500, [12, 10]), AB.val(502, [25, 20]), AB.val(504, [25, 30]), AB.val(506, [12, 40])];
       const k = Math.min(3, Math.floor(p.specialT / (AB.TPR * 2)));
       const fwd = curve[k][0] * 0.5, h = curve[k][1];
-      drawHeldBomb(ctx, b, p.x + AB.DX[p.dir] * fwd, y + 17 + AB.DY[p.dir] * fwd * 0.6 - (h / 40) * 57);
-    } else drawHeldBomb(ctx, b, p.x, y - 40 + (p.moving ? ((p.walkPix >> 2) % 2) : 0));
+      drawHeldBomb(ctx, b, p.x + AB.DX[p.dir] * fwd, y + AB.DY[p.dir] * fwd * 0.6 - (h / 40) * 57);
+    } else drawHeldBomb(ctx, b, p.x, y - 57 + (p.moving ? ((p.walkPix >> 2) % 2) : 0));
   }
 
   function drawHeldBomb(ctx, b, x, yBottom) {
@@ -379,13 +379,13 @@
     if (mp && mp.name && (M.net || mp.custom)) return mp.name;
     return p.isAI ? 'AI ' + (p.slot + 1) : AB.msg(33, 'Player %u').replace('%u', p.slot + 1);
   };
-  // a player's head (from the standing sprite: antenna to visor, 52..10 px above where it's drawn
+  // a player's head (from the standing sprite: antenna to visor, 71..29 px above where it's drawn
   // from), in a square `size` px across with its middle at (cx, cy)
   function drawHead(ctx, p, cx, cy, size) {
     const k = size / 42;
     ctx.save(); ctx.beginPath(); ctx.rect(cx - 21 * k, cy - 21 * k, 42 * k, 42 * k); ctx.clip();
-    ctx.translate(cx - 2 * k, cy + 31 * k); ctx.scale(k, k);
-    G.draw(ctx, 'stand south', 0, 0, 0, p.color, true);
+    ctx.translate(cx, cy + 50 * k); ctx.scale(k, k);
+    G.draw(ctx, 'stand south', 0, 0, 0, p.color);
     ctx.restore();
   }
   const fitName = (t, w) => { if (G.textWidth(t, 'font0') <= w) return t; while (t.length > 1 && G.textWidth(t + '..', 'font0') > w) t = t.slice(0, -1); return t + '..'; };

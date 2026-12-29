@@ -22,6 +22,8 @@ scanning `mov eax, <id>; call 0x412135`. It's the fastest way to locate a mechan
 | 0x41ec84 | **movement**: steps one pixel at a time. Auto-centres perpendicular to travel when the way is open, slides round corners when off-centre and blocked. It also kicks bombs at the cell centre and triggers warps/trampolines one pixel before the centre |
 | 0x41e61e | input read: with several directions held, keeps only those into open cells and takes the last |
 | 0x41e5c3 | cell walkable? |
+| 0x42647a | arena origin at (20, 68) on a 640 × 480 screen, with 16 pixels below the last row |
+| 0x426524 / 0x42655f | sprite anchor at the horizontal centre and last pixel of each cell, (20, 35) within a 40 × 36 cell |
 | 0x42665c / 0x4266a3 | pixel to cell x / y (`(x - originX) / cellW`) |
 | 0x426599 / 0x4265eb | pixel offset from the cell centre |
 | 0x42331c | **bomb update**: fuse (paused while flying or held, never for triggers), explosion rays (chain bombs, burn powerups, break bricks, stop at solids), punch arc via `sin` (#660 first hop, #661 bounces) |
@@ -40,7 +42,9 @@ scanning `mov eax, <id>; call 0x412135`. It's the fastest way to locate a mechan
 | 0x425107 | At brick impact before #102 seconds, local play tries to swap Punch, Grab or Bad Disease with a different non-delayed pickup, then tries an empty brick. Each search gets 200 attempts. |
 | 0x422c13 / 0x422ede | random dud bombs (#320-#324) |
 | 0x41d957 | find sequence by name (binary search) |
-| 0x41daa7 / 0x41db41 | sequence state to frame number / per-state x,y offset |
+| 0x41daa7 | first frame of a sequence state, positioned by its image hotspot |
+| 0x41db41 | extra per-state x,y offsets used for flame segments in 0x426d06 |
+| 0x41c837 | 16-bit CIMG colour key requires flag 0x04. Black pixels in POWERS.ANI are opaque. |
 | 0x41cd03 | .ANI SEQ/STAT/FRAM loader (5 shorts per sub-frame) |
 | 0x40a1c6, 0x40ae8f, 0x40bb3f | AI (#915 blast-bricks chance, #920 powerup distance) |
 | 0x401b5c | campaign ghosts/rovers (#1200, #1310, #1320) |

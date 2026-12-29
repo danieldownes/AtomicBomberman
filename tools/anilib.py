@@ -4,7 +4,7 @@ def rd(b,pos):
     return sig,ln,cid,pos+10,pos+10+ln
 
 def decode_cimg(b, s, e):
-    typ,unk1,addl=struct.unpack_from('<HHI',b,s)
+    typ,flags,addl=struct.unpack_from('<HHI',b,s)
     p=s+8
     unk2,w,h,hx,hy,keyb,unk3=struct.unpack_from('<IHHHHHH',b,p); p+=16
     pal=None
@@ -14,7 +14,7 @@ def decode_cimg(b, s, e):
         pal=b[p:p+palsize]; p+=palsize
     u1,u2,csize,usize=struct.unpack_from('<HHII',b,p); p+=12
     data=b[p:p+csize-12]
-    return dict(type=typ,unk1=unk1,addl=addl,unk2=unk2,w=w,h=h,hx=hx,hy=hy,keyb=keyb,unk3=unk3,pal=pal,u1=u1,u2=u2,csize=csize,usize=usize,data=data,end=p+csize-12,chunkend=e)
+    return dict(type=typ,flags=flags,addl=addl,unk2=unk2,w=w,h=h,hx=hx,hy=hy,keyb=keyb,unk3=unk3,pal=pal,u1=u1,u2=u2,csize=csize,usize=usize,data=data,end=p+csize-12,chunkend=e)
 
 def rle16(data, n):
     out=[]; i=0

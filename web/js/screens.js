@@ -272,7 +272,7 @@
       st = Math.floor(blinkState.t / AB.TPR); blinkState.t++;
       if (st >= (G.seqLen('cursor1') || 5)) { blinkState.t = -1; blinkState.next = now + bv[0] + Math.random() * bv[1]; st = 0; }
     }
-    G.draw(ctx, 'cursor1', st, x, y, -1, true);
+    G.draw(ctx, 'cursor1', st, x, y, -1);
   }
   // "Press F1 for help" (#790, MESSAGES 330), drawn on every glue screen by fcn.00413fb9
   function f1Hint(ctx) { const c = AB.val(790, [320, 440]); G.text(ctx, AB.msg(330, 'Press F1 for help'), c[0], c[1], WHITE, 'font1', 1); }
@@ -281,7 +281,7 @@
   function miniHead(ctx, color, x, y) {
     ctx.save(); ctx.beginPath(); ctx.rect(x - 11, y - 2, 22, 19); ctx.clip();
     ctx.translate(x, y + 25); ctx.scale(0.5, 0.5);
-    G.draw(ctx, 'stand south', 0, 0, 0, color, true);
+    G.draw(ctx, 'stand south', 0, 2, 19, color);
     ctx.restore();
   }
   function miniBomber(ctx, color, x, y, scale = 0.6, dir = 'south') {
@@ -289,7 +289,7 @@
     const s = G.seq('stand ' + dir);
     if (!s) return;
     ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-    G.draw(ctx, s, 0, 0, 0, color, true);
+    G.draw(ctx, s, 0, 0, 0, color);
     ctx.restore();
   }
   function centerText(ctx, t, y, color = WHITE, font = 'font1') { G.text(ctx, t, 320, y, color, font, 1); }

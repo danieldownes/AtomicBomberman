@@ -129,7 +129,8 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
       assert.equal(sample.getContext('2d').getImageData(20, 18, 1, 1).data[3], 255, 'Block texture must fill the cell');
     }
 
-    // Every original arena draws pixel-for-pixel as before the texture-set code.
+    // Compare the terrain independently. The historical renderer also offsets players
+    // incorrectly. test_sprite_registration.cjs checks their positions against BM95.
     const currentDraw = A.render.draw;
     const baseline = execFileSync('git', ['show', originalRendererCommit + ':web/js/render.js'], { cwd: root, encoding: 'utf8' });
     vm.runInContext(baseline, c, { filename: 'baseline-render.js' });
@@ -138,12 +139,13 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
     for (let level = 0; level < BR; level++) {
       await T.prepare(level);
       const g = game(A, level);
+      g.players = [];
       for (const remaining of [0, 30, 18, 3]) {
         for (let i = 0; i < g.tiles.length; i++) if (g.tiles[i] === 2) { g.brickT[i] = remaining; break; }
         assert.equal(arenaHash(picture(currentDraw, g)), arenaHash(picture(originalDraw, g)), `Original arena ${level} changed at brick timer ${remaining}`);
       }
     }
-    console.log(`PASS: all ${BR} original arenas match the previous renderer.`);
+    console.log(`PASS: all ${BR} terrain sets match the previous renderer.`);
 
     // All ten shirts retain the player's colour. Only the shorts change between teams,
     // both during the countdown and after the normal arena's delayed team tint.

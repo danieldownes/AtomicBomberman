@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 WEB = sys.argv[1]
 S = 2                                   # art pixel -> screen pixels
-CW, CH, OX, OY = 40, 36, 20, 64
+CW, CH, OX, OY = 40, 36, 20, 68
 rnd = random.Random(1997)
 
 PAL = {
@@ -283,15 +283,15 @@ def field():
     # stone border made of half-height blocks
     blk = solid_block().crop((0, 0, 20, 18)).resize((10, 10), Image.NEAREST)
     for bx in range(0, 320, 10):
-        for by in (22, 230):
+        for by in (ay0 - 10, ay0 + ah):
             im.alpha_composite(blk, (bx, by))
-    for by in range(32, 230, 10):
+    for by in range(ay0, ay0 + ah, 10):
         for bx in (0, 310):
             im.alpha_composite(blk, (bx, by))
     # HUD panel
     d = ImageDraw.Draw(im)
-    d.rectangle([3, 3, 316, 21], fill=(0, 0, 0, 255), outline=PAL['M'] + (255,))
-    d.rectangle([4, 4, 315, 20], outline=PAL['D'] + (255,))
+    d.rectangle([3, 3, 316, ay0 - 11], fill=(0, 0, 0, 255), outline=PAL['M'] + (255,))
+    d.rectangle([4, 4, 315, ay0 - 12], outline=PAL['D'] + (255,))
     return up(im)
 
 # ---------------------------------------------------------------- atlas

@@ -36,10 +36,11 @@ async function main(){
   save('repaired-effects',small);
   const playback=path.join(out,'playback');fs.mkdirSync(playback,{recursive:true});
   function bounds(name,states){
-   const counts=new Map();let best='0,0',max=0;
-   for(const st of states){const key=st[1]+','+st[2],count=(counts.get(key)||0)+1;counts.set(key,count);if(count>max){best=key;max=count;}}
-   const [bx,by]=best.split(',').map(Number),left=[],top=[],right=[],bottom=[];
-   for(const st of states)for(let k=0;k<st.length;k+=3){const r=S[name].frames[st[k]],x=bx+st[k+1]-st[1]-r[4],y=by+st[k+2]-st[2]-r[5];left.push(x);top.push(y);right.push(x+r[2]);bottom.push(y+r[3]);}
+   const left=[],top=[],right=[],bottom=[];
+   for(const [f] of states){
+    const [,,w,h,hx,hy]=S[name].frames[f];
+    left.push(-hx);top.push(-hy);right.push(w-hx);bottom.push(h-hy);
+   }
    return [Math.min(...left),Math.min(...top),Math.max(...right),Math.max(...bottom)];
   }
   // Original animation states run at 20 Hz. Keep every state, including the final idle cel.
@@ -49,7 +50,7 @@ async function main(){
     const seq=Object.keys(S[name].seqs)[0],states=S[name].seqs[seq],ox=i%3*215,oy=Math.floor(i/3)*150;
     label(x,title,ox+10,oy+18);
     const [l,t,r,b]=bounds(name,states);
-    G.draw(x,G.seqFrom(name,seq),tick%states.length,ox+(215-r+l)/2-l,oy+32+(110-b+t)/2-t,4,'steady');
+    G.draw(x,G.seqFrom(name,seq),tick%states.length,ox+(215-r+l)/2-l,oy+32+(110-b+t)/2-t,4);
    });fs.writeFileSync(path.join(playback,String(tick).padStart(3,'0')+'.png'),strip.toBuffer('image/png'));
   }
   console.log('Repair galleries and playback frames:',out);

@@ -125,7 +125,7 @@ if (require.main === module) (async()=>{
       const len=seq?A.gfx.seqLen(seq):A.tilesets.breakFrames(A.BEDROCK_LEVEL);assert.ok(len>0,label+' sequence missing');
       for(let col=0;col<8;col++){
         const state=Math.floor(col*(len-1)/7),x=75+col*76,y=row*65+62;
-        if(seq)A.gfx.draw(ag,seq,state,x,y,color,'steady');else A.tilesets.draw(ag,A.BEDROCK_LEVEL,'breaking',state,x,y);
+        if(seq)A.gfx.draw(ag,seq,state,x,y,color);else A.tilesets.draw(ag,A.BEDROCK_LEVEL,'breaking',state,x,y);
       }
     }
     save('animations-hd',animationGallery);
