@@ -26,6 +26,10 @@ pycdlib, plus ffmpeg. The victory-art build also needs Node.js with `sharp` avai
    * `web/audio/music/bedrock.mp3` is a 140 BPM instrumental from Suno (Free plan, personal
      non-commercial use). The 72-bar edit of *Bedrock Boogie* runs from 20.738 to 144.163 seconds
      in the first take, with a 95 ms crossfade into the lead-in before the first beat.
+   * `web/audio/music/arabesquerush.mp3` is the supplied Qibla Court theme by justaddice.
+     Its game copy uses 44.1 kHz joint stereo at 112 kb/s, retaining 0.16–213.16 seconds
+     of the source with 0.65 dB of attenuation. It fades out naturally and loops through
+     the browser's audio element both online and from disk.
    * `python tools/build_music_loops.py` (from the repository root) writes `audio/music/<name>.js`
      for the seamlessly looped tracks, so they loop from disk (file://) too; `--measure` (ffmpeg,
      numpy, scipy) prints where each track's opening comes round again (`AB.audio.MUSIC_LOOPS`).
@@ -127,6 +131,10 @@ To inspect the files:
 * `node tools/test_bedrock_tnt.cjs` checks TNT placement across all schemes, blast coverage,
   chain reactions, powerups, kill credit and AI predictions. Run `node tools/net_check.cjs --only tnt`
   to compare network games under packet loss against a replay of the confirmed inputs.
+* `node tools/test_qibla.cjs` checks Qibla Court starts, kick paths, cue timing, audio selection,
+  blast rewards and rollback. `node tools/net_check.cjs --only qibla` replays the arena with
+  network delays and packet loss. `node tools/test_qibla_gfx.cjs` uses `@napi-rs/canvas` and
+  `sharp` to capture the picker and match in Retro and HD under `output/qibla-court/`.
 * `node tools/test_tilesets.cjs` (from the repository root, with `@napi-rs/canvas` available to
   Node) checks that the original arenas still draw exactly as with the renderer in commit
   `c77e4b4`, that drawing Bedrock never changes the simulation, that Bedrock is in the Arenas list

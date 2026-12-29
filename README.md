@@ -23,8 +23,10 @@ Besides the original game, the port adds:
 * **An extra 8-bit "Classic" arena** with two hidden eggs that hatch into rideable birds.
 * **An extra "Bedrock" arena** with block miners, team-coloured shorts, five death animations,
   wall-breaking TNT and its own techno track, *Bedrock Boogie*.
-* **Bad Bomber:** human players can throw bombs from hovering carts after defeat, with an optional
-  Super setting that lets a cart-bomb kill earn re-entry. Available in local and network battles.
+* **Qibla Court** adds a central 3×3 Kaaba, guided bomb kicks, random pickups on blast
+  contact and its own theme, *Arabesque Rush*. Enable it in **Arena & Match > Arenas**.
+* **Bad Bomber** lets defeated human players throw bombs from hovering carts. Local and network
+  battles default to **Super**, so a cart-bomb kill can earn re-entry.
 * **A Dangerous computer player** that sees the board as it will burn, never lays a bomb it can't get
   away from, corners people (with a second bomb on the run), and kicks bombs at them, timed so they
   get no warning.

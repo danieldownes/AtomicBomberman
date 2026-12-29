@@ -46,7 +46,7 @@
       G.text(ctx, 'Each ticked arena plays once before reshuffling.', 320, 58, GREY, 'font0', 1);
       const S = AB.settings, rows = this.rows();
       rows.forEach((row, i) => {
-        const y = 78 + i * 20 + (row.lvl === undefined ? 6 : 0), sel = i === this.sel;
+        const y = 78 + i * 19 + (row.lvl === undefined ? 6 : 0), sel = i === this.sel;
         if (sel) { ctx.fillStyle = 'rgba(248,216,72,0.16)'; ctx.fillRect(32, y - 2, 300, 20); U.menuCursor(ctx, 48, y + 15); }
         let x = 66;
         if (row.lvl !== undefined) { U.drawTick(ctx, x, y, AB.arenaOn(S, row.lvl) ? 2 : 0, sel); x += 22; }
@@ -62,7 +62,8 @@
       ctx.strokeStyle = 'rgba(248,216,72,0.6)'; ctx.strokeRect(359.5, 95.5, 241, 217);
       if (lvl !== null) {
         G.text(ctx, AB.levelName(lvl), 480, 322, WHITE, 'font1', 1);
-        const note = lvl === AB.CLASSIC_LEVEL ? 'two hidden bird mounts' : lvl === AB.BEDROCK_LEVEL ? 'TNT breaks walls in a 3x3 blast' : NOTE[lvl];
+        const note = lvl === AB.CLASSIC_LEVEL ? 'two hidden bird mounts' : lvl === AB.BEDROCK_LEVEL ? 'TNT breaks walls in a 3x3 blast'
+          : lvl === AB.QIBLA_LEVEL ? 'Kicks turn inward. Hits drop items.' : NOTE[lvl];
         if (note) G.text(ctx, '(' + note + ')', 480, 344, CYAN, 'font0', 1);
       }
       G.text(ctx, 'Up/Down: choose   Enter/Space: tick   Esc: back', 320, 412, GREY, 'font0', 1);
@@ -452,7 +453,7 @@
           state = A.groupState(this.ev, row.g);
           const fs = row.g.clips.map(n => A.clipInfo(n)[0]);
           const tags = [];
-          if (fs.every(f => !(f & A.FLAGS.SHIPPED))) tags.push('CD');
+          if (this.ev.lo !== A.COURT && fs.every(f => !(f & A.FLAGS.SHIPPED))) tags.push('CD');
           if (fs.some(f => f & A.FLAGS.CRUDE)) tags.push('!');
           right = (tags.length ? '[' + tags.join(' ') + ']  ' : '') + `${row.g.clips.length} take${row.g.clips.length > 1 ? 's' : ''}`;
           if (!state) col = GREY;
@@ -476,7 +477,7 @@
       }, 618);
       // details of the take under the cursor
       const row = rows[sel];
-      if (row && row.kind === 'take') G.text(ctx, fit(tagsOf(A.clipInfo(row.n)[0]), 580, 'font0'), 30, 412, CYAN, 'font0');
+      if (row && row.kind === 'take') G.text(ctx, this.ev.lo === A.COURT ? 'Qibla Court voice' : fit(tagsOf(A.clipInfo(row.n)[0]), 580, 'font0'), 30, 412, CYAN, 'font0');
       const hint = L === 0 ? 'Enter: open   Space: tick all/none   Left/Right: preset & variety   Esc: back'
         : L === 1 ? 'Enter: takes   Space: tick   R: hear another take   Esc: back'
           : 'Space/Enter: tick   R: play again   Esc: back';

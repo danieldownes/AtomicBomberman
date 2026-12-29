@@ -19,10 +19,16 @@
   const ids = Object.keys(SL).map(Number).sort((a, b) => a - b);
 
   // ---- catalog indexes ----
-  const EV = CAT.events;
+  const F = { SHIPPED: 1, EXTRA: 2, CRUDE: 4, CHILD: 8, ODD: 16, SFX: 32 };
+  A.FLAGS = F;
+  // Keep arena-specific voices outside the generated CD catalogue.
+  const COURT = A.COURT = 9100;
+  const takes = ['qibla1', 'qibla2', 'qibla3'];
+  const EV = CAT.events.concat({ lo: COURT, hi: COURT, name: 'Qibla Court', kind: 'voice', limit: 3,
+    groups: [{ label: 'Allahu Akbar', clips: takes }] });
   EV.forEach((e, i) => { e.i = i; e.clipList = e.groups.flatMap(g => g.clips); e.groups.forEach((g, j) => { g.i = j; }); });
   A.events = EV;
-  A.clipInfo = (n) => CAT.clips[n] || [0, ''];
+  A.clipInfo = (n) => CAT.clips[n] || (takes.includes(n) ? [F.EXTRA, 'Allahu Akbar'] : [0, '']);
   const evFor = (id) => EV.find(e => id >= e.lo && id <= e.hi);
   const evOverlap = (lo, hi) => EV.filter(e => e.lo <= hi && e.hi >= lo);
   A.eventFor = evFor;
@@ -32,8 +38,6 @@
   const gameGroups = e => e.lo === SWAP ? e.groups.filter(g => g.label === 'Swap') : e.groups;
 
   // ---- presets / custom selection ----
-  const F = { SHIPPED: 1, EXTRA: 2, CRUDE: 4, CHILD: 8, ODD: 16, SFX: 32 };
-  A.FLAGS = F;
   A.PRESETS = ['child', 'original', 'extended', 'uncensored', 'off'];
   A.PRESET_LABEL = { child: 'Child friendly', original: 'Original set', extended: 'Extended (unused CD takes)', uncensored: 'Extended + uncensored', off: 'Voices off' };
   let preset = 'extended', overrides = {}, variety = 'normal';
@@ -169,24 +173,24 @@
   A.hash = hash;
   // choose this round's sounds; returns a promise that resolves once they are loaded. With a seed (a
   // network round's), every computer chooses the same ones.
-  A.newRound = function (onProgress, seed) {
+  A.newRound = function (onProgress, seed, level) {
     roundSel = {};
     const rng = seed !== undefined && seed !== null ? new AB.Rng(hash('sounds:' + seed)) : null;
     const R = rng ? (n) => rng.int(n) : AB.crand;
-    for (const e of EV) roundSel[e.lo] = pickFor(e, R);
+    for (const e of EV) roundSel[e.lo] = e.lo === COURT && level !== AB.QIBLA_LEVEL ? [] : pickFor(e, R);
     selDirty = false;
     const want = new Set(Object.values(roundSel).flat());
     for (const n of KEEP) want.add(n);
     // free last round's clips that are not needed now
     for (const n of Object.keys(pack)) if (!want.has(n) && !isSfxClip(n)) delete pack[n];
     for (const n of Object.keys(buffers)) if (!want.has(n) && !(buffers[n] instanceof Promise)) delete buffers[n];
-    // Swap can happen at round start. Load its short calls with the effects
-    // so play can start while the other voices are still downloading.
+    // Swap and Court can happen at round start. Predecode the Court takes so
+    // Trigger presses play on the explosion tick even on the first detonation.
     const list = [...want], total = list.length || 1;
-    const urgent = n => isSfxClip(n) || roundSel[SWAP]?.includes(n);
+    const urgent = n => isSfxClip(n) || roundSel[SWAP]?.includes(n) || roundSel[COURT].includes(n);
     let done = 0;
     const one = (n, lane) => A.load(n, lane).then(() => { done++; if (onProgress) onProgress(done / total); });
-    const effects = Promise.all(list.filter(urgent).map(n => one(n, 0)));
+    const effects = Promise.all(list.filter(urgent).map(n => one(n, 0))).then(() => A.predecode(COURT, COURT));
     const voices = Promise.all(list.filter(n => !urgent(n)).map(n => one(n, 1)));
     const all = Promise.all([effects, voices]).then(() => list.length);
     all.effects = effects;
@@ -246,14 +250,14 @@
   A.predecode = function (lo, hi) {
     if (!ctx) return;
     const names = roundSel ? evOverlap(lo, hi).flatMap(e => roundSel[e.lo] || []) : [];
-    for (const n of names) if (pack[n]) decode(n);
+    return Promise.all(names.filter(n => pack[n]).map(decode));
   };
 
   function playBuffer(buf, vol = 1, rate = 1, tag) {
     if (!buf || buf === 'bad' || !ctx) return null;
-    // Keep a burst of explosions from cutting off the Swap announcement.
+    // Keep a burst of explosions from cutting off a timed voice cue.
     while (playing.length >= MAX_CONCURRENT) {
-      const i = playing.findIndex(s => s._tag !== 'swap');
+      const i = playing.findIndex(s => s._tag !== 'swap' && s._tag !== 'court');
       const [oldest] = playing.splice(i < 0 ? 0 : i, 1);
       try { oldest.stop(); } catch (e) {}
     }
@@ -311,7 +315,10 @@
       const ready = c.filter(A.isLoaded), pool = ready.length ? ready : c;
       name = pool[AB.crand(pool.length)];
     }
-    A.playName(name, vol, lo === SWAP ? { late: true, tag: 'swap' } : undefined);
+    if (lo === COURT) {
+      A.stopTag('court');
+      A.playName(name, vol, { tag: 'court' });
+    } else A.playName(name, vol, lo === SWAP ? { late: true, tag: 'swap' } : undefined);
   };
   A.rangeCount = function (lo, hi) { let k = 0; for (const id of ids) if (id >= lo && id <= hi) k++; return k; };
   // a random ticked take of a phrase / event (menu preview)

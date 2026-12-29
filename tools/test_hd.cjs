@@ -37,7 +37,7 @@ async function environment(protocol = 'http:') {
   c.document.head = c.document.body;
   Object.defineProperty(c, 'AB_PIXELS', { get: () => c.window.AB_PIXELS });
   vm.createContext(c);
-  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','data/badbomber.js','data/poopbombs.js','js/core.js','js/hd.js','js/gfx.js','js/victory.js','js/tilesets.js','js/game.js','js/badbomber.js','js/ai.js','js/bedrock.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
+  for (const f of ['data/gamedata.js','data/fonts.js','data/menufont.js','data/sprites.js','data/classic.js','data/badbomber.js','data/poopbombs.js','js/core.js','js/qibla.js', 'js/hd.js','js/gfx.js','js/victory.js','js/qibla-art.js', 'js/tilesets.js','js/game.js','js/badbomber.js','js/ai.js','js/bedrock.js','js/render.js']) vm.runInContext(read(f),c,{filename:f});
   const A = c.window.AB;
   A.audio = { setVolumes() {}, music() {}, play() {}, playRange() {}, PRESET_LABEL:{extended:'Extended'} };
   A.input = { layouts:[],takePresses:()=>[] };
@@ -98,10 +98,11 @@ if (require.main === module) (async()=>{
     fail.clear();await A.tilesets.prepare(A.BEDROCK_LEVEL);
     assert.equal(A.tilesets.status(A.BEDROCK_LEVEL),'ready');
     console.log('PASS: unavailable HD arena falls back, preview stops retrying, next round retries successfully.');
-    for(const level of Array.from({length:A.BEDROCK_LEVEL+1},(_,i)=>i)) {
+    for(const level of Array.from({length:A.LEVELS},(_,i)=>i)) {
       await A.tilesets.prepare(level);
       const field=level===A.BEDROCK_LEVEL?'tilesets/bedrock/textures':'field'+level;
       if(level===A.CLASSIC_LEVEL)assert.ok(!A.hd.image(field),'Classic must keep its 8-bit field');
+      else if(level===A.QIBLA_LEVEL)assert.equal(A.tilesets.field(level).width,A.W * 3);
       else assert.ok(A.hd.image(field),'Arena '+level+' must have its HD field');
       for(const[name,a]of Object.entries(manifest.atlases))if(a.arena===level)assert.ok(A.hd.atlas(name),name+' must load with its arena');
       const g=new A.Game({settings,level,scheme:c.window.AB_DATA.schemes.basic,seed:1997,players,match:{}});
@@ -116,7 +117,7 @@ if (require.main === module) (async()=>{
       if(tick%60===0)assert.equal(JSON.stringify(simulated.saveState()),JSON.stringify(drawn.saveState()));
     }
     assert.equal(simulated.checksum(),drawn.checksum());
-    console.log('PASS: all 13 arenas load individually, ten player colours render, HD drawing preserves simulation for 1,200 ticks.');
+    console.log('PASS: all ' + A.LEVELS + ' arenas load individually, ten player colours render, HD drawing preserves simulation for 1,200 ticks.');
     const animationGallery=createCanvas(1920,1170),ag=animationGallery.getContext('2d');ag.scale(3,3);
     const rows=[['Walk south','walk south',4],['Walk east','walk east',2],['Carrying bomb','walkbomb west',3],['Death','die green 1',6],['Brick destruction','flame brick 0',-1],['Bedrock crumble',null,-1]];
     ag.fillStyle='#101824';ag.fillRect(0,0,640,390);

@@ -55,7 +55,7 @@ async function environment(saved = {}) {
   };
   vm.createContext(c);
   for (const file of ['data/gamedata.js', 'data/fonts.js', 'data/sprites.js', 'data/classic.js', 'data/badbomber.js', 'data/poopbombs.js',
-    'js/core.js', 'js/gfx.js', 'js/victory.js', 'js/tilesets.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/bedrock.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
+    'js/core.js', 'js/qibla.js', 'js/gfx.js', 'js/victory.js', 'js/qibla-art.js', 'js/tilesets.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/bedrock.js', 'js/render.js']) vm.runInContext(source(file), c, { filename: file });
   const A = c.window.AB;
   A.audio = { setVolumes() {}, play() {}, PRESET_LABEL: { extended: 'Extended' }, preset: () => 'extended', isCustom: () => false };
   A.input = { layouts: [], takePresses: () => [] };
@@ -84,23 +84,31 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
     const env = await environment(), { A, c } = env, T = A.tilesets, BR = A.BEDROCK_LEVEL;
     globalThis.testScheme = c.window.AB_DATA.schemes.basic;
     assert.equal(A.levelName(BR), 'Bedrock');
-    assert.equal(BR, A.LEVELS - 1, 'Bedrock is the last arena');
+    assert.equal(A.levelName(A.QIBLA_LEVEL), 'Qibla Court');
+    assert.equal(A.QIBLA_LEVEL, A.LEVELS - 1);
+    assert.ok(!A.arenaOn(A.settings, A.QIBLA_LEVEL));
     assert.ok(A.arenaOn(A.settings, BR), 'Bedrock is in the random set by default');
 
-    // The new theme can be previewed or muted like other music, but never leaks
-    // into other arenas via shuffle or fallback. Disk and HTTP play the same MP3.
+    // The two arena-specific themes stay in their own levels on shuffle and fallback.
     {
       const s = A.defaultSettings();
-      assert.equal(A.gameTrack(s, BR), 'bedrock');
       assert.equal(A.gameTrack(s, 4), 'mineshft');
-      for (const track of A.MUSIC_TRACKS) s.gameMusic[track.id] = track.id === 'bedrock';
-      for (const order of ['level', 'shuffle']) {
-        s.musicOrder = order;
-        for (let level = 0; level < BR; level++) assert.equal(A.gameTrack(s, level), null);
-        assert.equal(A.gameTrack(s, BR), 'bedrock');
+      for (const [arena, id] of [[BR, 'bedrock'], [A.QIBLA_LEVEL, 'arabesquerush']]) {
+        assert.equal(A.gameTrack(A.defaultSettings(), arena), id);
+        for (const track of A.MUSIC_TRACKS) s.gameMusic[track.id] = track.id === id;
+        for (const order of ['level', 'shuffle']) {
+          s.musicOrder = order;
+          for (let level = 0; level < A.LEVELS; level++) assert.equal(A.gameTrack(s, level), level === arena ? id : null);
+        }
+        s.gameMusic[id] = false;
+        assert.equal(A.gameTrack(s, arena), null);
       }
-      s.gameMusic.bedrock = false;
-      assert.equal(A.gameTrack(s, BR), null);
+      for (const id of ['arabesquerush', 'bedrock']) {
+        delete s.gameMusic[id];
+        const { A: old } = await environment({ ab_settings: JSON.stringify(s) });
+        assert.equal(old.gameTrack(old.settings, BR), null);
+        assert.equal(old.gameTrack(old.settings, A.QIBLA_LEVEL), null);
+      }
       let disk;
       vm.runInNewContext(source('audio/music/bedrock.js'), { AB_MUSIC: (id, data) => {
         assert.equal(id, 'bedrock'); disk = Buffer.from(data, 'base64');
@@ -178,15 +186,16 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
       console.log('PASS: all ten miner outfits, team shorts, walking and action poses.');
     }
 
-    // Rewinding across each death must recreate the same picture, with nothing left
-    // on the field at the end of the original spill timer.
-    {
+    // Rewind each full death and the shorter one before a Bad Bomber cart takes over.
+    for (const mode of [0, 2]) {
       const g = game(A, BR), p = g.players[4];
+      g.S.badBomber = mode;
       g.killPlayer(p, -1); p.dieAnim = 0;
+      assert.equal(!!p.cart, mode === 2);
       const empty = arenaHash(picture(currentDraw, g)), variants = new Set();
       for (const [i, frames] of A.DIE_LEN.entries()) {
         p.dieAnim = i + 1;
-        const end = frames * A.TPR, middle = Math.floor(end / 2);
+        const end = Math.min(frames * A.TPR, mode ? A.TPS : Infinity), middle = Math.floor(end / 2);
         p.dieT = middle;
         const before = JSON.stringify(g.saveState()), mid = arenaHash(picture(currentDraw, g));
         assert.notEqual(mid, empty);
@@ -198,7 +207,7 @@ function save(name, canvas) { fs.writeFileSync(path.join(output, name), canvas.t
         assert.equal(JSON.stringify(g.saveState()), before);
       }
       assert.equal(variants.size, 5);
-      console.log('PASS: five distinct Bedrock deaths across all 24 timers, including redraw after rewind.');
+      console.log('PASS: five distinct Bedrock deaths across all 24 timers, including rewind, Bad Bomber mode', mode);
     }
 
     // A TNT burst uses the same clock as the flames and is safe to redraw after a rollback.

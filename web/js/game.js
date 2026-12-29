@@ -140,6 +140,11 @@
       }
       // starting positions
       let starts = sc.starts.slice().sort((a, b) => a.p - b.p);
+      let courtCapacity = 0;
+      if (this.level === AB.QIBLA_LEVEL) {
+        starts = starts.slice(0, plist.length);
+        courtCapacity = AB.court.setup(this, starts);
+      }
       if (this.S.randomStart) {
         const s = starts.slice(0, Math.max(plist.length, 1));
         rng.shuffle(s);
@@ -180,7 +185,7 @@
       }
       // Arrows and conveyors stay under bricks until they break (fcn.004056ca).
       // Clearing them here can leave no room for later powerups such as Trigger.
-      this.placePowerups();
+      this.placePowerups(courtCapacity);
       if (this.level === AB.BEDROCK_LEVEL) this.placeTNT();
       // Gold Bomberman roulette prize for the previous match winner
       for (const p of this.players) {
@@ -261,11 +266,14 @@
         placed++;
       }
     }
-    placePowerups() {
+    placePowerups(courtCapacity = 0) {
       const rng = this.rng;
       const bricks = [];
       for (let i = 0; i < N; i++) if (this.tiles[i] === T_BRICK) bricks.push(i);
       rng.shuffle(bricks);
+      // The original shuffle would have consumed one roll per displaced brick.
+      // Keep the scheme's random pickup counts identical for the same seed.
+      for (let i = Math.max(1, bricks.length); i < courtCapacity; i++) rng.int(i + 1);
       if (this.level === AB.CLASSIC_LEVEL) this.placeMounts(bricks);
       let bi = 0;
       for (let t = 0; t < 13; t++) {
@@ -273,6 +281,7 @@
         if (sp && sp.forbidden) continue;
         let n = sp && sp.hasOverride ? sp.override : PW_AMOUNT[t];
         if (n < 0) { let k = 0; for (let j = 0; j < -n; j++) if (rng.chance(10)) k++; n = k; }
+        if (courtCapacity > bricks.length) AB.court.restoreBricks(this, bricks, Math.min(bi + n, courtCapacity));
         for (let j = 0; j < n && bi < bricks.length; j++) this.hidden[bricks[bi++]] = t;
       }
     }
@@ -349,9 +358,15 @@
       this.updateFlames();
       this.checkDeaths();
       if (live) { if (this.state === 'play') this.updateAIFinale(); this.updateEnclosement(); this.updateRegen(); this.checkRoundEnd(); }
+      if (this.courtDrops?.length) AB.court.placeDrops(this);
       for (const p of this.players) p.prevIn = p.inBits;
     }
 
+    wallDepth() {
+      const setting = this.S.enclosement;
+      if (setting === 2 && this.level === AB.QIBLA_LEVEL) return 3; // leave a path around the landmark
+      return setting === 3 ? 99 : setting * 2;
+    }
     updateTimer() {
       if (this.state !== 'play') return;
       // random dud bombs (#320-#324): every few minutes the next bomb may fizzle and go off late
@@ -369,7 +384,7 @@
       }
       if (this.hurryShown > 0) this.hurryShown--;
       if (this.hurry && !this.enc && this.S.enclosement > 0 && this.timeLeft <= (K.HURRY - 5) * AB.TPS) {
-        this.enc = { x: 0, y: 0, dir: 1, ring: 0, t: 0, done: false, depth: this.S.enclosement === 3 ? 99 : this.S.enclosement * 2 };
+        this.enc = { x: 0, y: 0, dir: 1, ring: 0, t: 0, done: false, depth: this.wallDepth() };
       }
       if (this.timeLeft <= 0) { this.timeLeft = 0; this.endRound(null, true); }
       this._sec = sec;
@@ -484,6 +499,7 @@
         if (here && here.owner === p.slot && p.pw[PW.GRAB] && !bombWas && !(poops && this.tick < p.poopsGrabAt)) {
           // pick up our bomb
           here.motion = 3; here.holder = p.slot; this.bombAt[idx(here.cx, here.cy)] = -1;
+          if (here.route) here.route = null;
           p.held = here.i; p.special = 4; p.specialT = 0;
           this.snd(170, 175);
         } else if (here && here.owner === p.slot && p.pw[PW.SPOOGE] && !poops && !bombWas) {
@@ -795,6 +811,7 @@
     kickBomb(b, dir, p) {
       if (b.motion === 1 && b.dir === dir) return;
       b.motion = 1; b.dir = dir; b.acc = 0; b.stop = false; b.kicker = p.slot; b.conveyed = false;
+      if (this.level === AB.QIBLA_LEVEL && b.kind !== 2) b.route = AB.court.route(this, b.cx, b.cy, dir);
       // snap the perpendicular axis to the cell centre
       if (DX[dir]) b.y = AB.cellCenterY(b.cy); else b.x = AB.cellCenterX(b.cx);
       this.snd(120, 123);
@@ -804,6 +821,7 @@
       for (const b of this.bombs) if (b && !b.dead && b.motion === 1 && b.owner === p.slot && b.kind !== 2 && !b.conveyed) b.stop = true;
     }
     punchBomb(b, dir) {
+      if (b.route) b.route = null;
       if (b.motion === 0 || b.motion === 1) this.bombAt[idx(b.cx, b.cy)] = -1;
       b.motion = 2; b.dir = dir; b.acc = 0; b.stop = false;
       b.x = AB.cellCenterX(b.cx); b.y = AB.cellCenterY(b.cy);
@@ -819,7 +837,10 @@
     detonateOldestTrigger(p) {
       let best = null;
       for (const b of this.bombs) if (b && !b.dead && b.owner === p.slot && b.kind === 1 && b.motion < 2 && (!best || b.dropTick < best.dropTick)) best = b;
-      if (best) this.explode(best);
+      if (best) {
+        if (this.level === AB.QIBLA_LEVEL) AB.court.cue(this, best);
+        this.explode(best);
+      }
     }
 
     updateBombs() {
@@ -833,6 +854,7 @@
         else if (b.motion < 2 && b.kind !== 1) {
           b.t++;
           if (b.t >= b.fuse) { this.explode(b); continue; }
+          if (this.level === AB.QIBLA_LEVEL) AB.court.warn(this, b);
         } else if (b.kind === 1 && b.motion < 2) {
           b.t++;
           // safety: trigger bombs left alone forever eventually go off (owner died)
@@ -852,7 +874,7 @@
       }
     }
     slideBomb(b) {
-      const speed = b.conveyed ? this.conveyorSpeed : K.KICK_SPEED;
+      const speed = b.route ? AB.court.speed(b.route) : b.conveyed ? this.conveyorSpeed : K.KICK_SPEED;
       b.acc += speed;
       while (b.acc >= SUB) {
         b.acc -= SUB;
@@ -860,10 +882,14 @@
         const along = DX[b.dir] * ox + DY[b.dir] * oy;
         if (along === 0) {
           const e = this.extras[idx(b.cx, b.cy)];
-          if (e && e.t === 'arrow') b.dir = e.dir;
+          if (b.route) {
+            const turn = AB.court.turn(b.route, idx(b.cx, b.cy));
+            if (turn < 0) b.stop = true;
+            else b.dir = turn;
+          } else if (e && e.t === 'arrow') b.dir = e.dir;
           if (e && e.t === 'conveyor' && b.conveyed) b.dir = e.dir;
           if (b.conveyed && !(e && e.t === 'conveyor')) { b.motion = 0; b.conveyed = false; return; }
-          if (b.stop) { b.motion = 0; b.stop = false; this.snd(130, 132); return; }
+          if (b.stop) { if (b.route) b.route = null; b.motion = 0; b.stop = false; this.snd(130, 132); return; }
           const nx = b.cx + DX[b.dir], ny = b.cy + DY[b.dir];
           const ne = AB.inArena(nx, ny) ? this.extras[idx(nx, ny)] : null;
           if (!this.free(nx, ny) || this.playerAtCell(nx, ny) || (ne && ne.t === 'warp')) {
@@ -872,7 +898,7 @@
               b.dir = (b.dir + 2) & 3; this.snd(135, 139);
               const bx = b.cx + DX[b.dir], by = b.cy + DY[b.dir];
               if (!this.free(bx, by) || this.playerAtCell(bx, by)) { b.motion = 0; return; }
-            } else { if (!b.conveyed) this.snd(130, 132); b.motion = 0; b.conveyed = false; return; }
+            } else { if (b.route) b.route = null; if (!b.conveyed) this.snd(130, 132); b.motion = 0; b.conveyed = false; return; }
           }
         }
         const nx2 = b.x + DX[b.dir], ny2 = b.y + DY[b.dir];
@@ -882,6 +908,7 @@
           b.x = AB.cellCenterX(b.cx); b.y = AB.cellCenterY(b.cy); b.acc = 0;
           if (b.kind === 2 && !b.conveyed) { b.dir = (b.dir + 2) & 3; this.snd(135, 139); continue; }
           if (!b.conveyed) this.snd(130, 132);
+          if (b.route) b.route = null;
           b.motion = 0; b.conveyed = false; return;
         }
         b.x = nx2; b.y = ny2;
@@ -975,7 +1002,13 @@
           if (ob && !ob.dead) { this.explode(ob); break; }
           if (this.items[i] >= 0 && this.itemSafe[i] <= 0) { this.burnItem(x, y); break; }
           const t = this.tiles[i];
-          if (t === T_SOLID) break;
+          if (t === T_SOLID) {
+            if (this.level === AB.QIBLA_LEVEL && AB.court.landmark(x, y)) {
+              AB.court.cue(this, b);
+              this.courtDrops.push(b.id);
+            }
+            break;
+          }
           if (t === T_TNT) { this.explodeTNT(i, b); break; }
           if (t === T_BRICK) { this.breakBrick(x, y); break; }
           if (this.brickT[i] > 0) break;
@@ -1231,6 +1264,10 @@
       return out;
     }
     slam(x, y) {
+      if (this.level === AB.QIBLA_LEVEL) {
+        if (AB.court.landmark(x, y)) return;
+        this._courtRoutes = null;
+      }
       const i = idx(x, y);
       this.slamAt[i] = this.tick;
       // a block lands on a block that's already there too (an arena walled all round): it thuds the
@@ -1334,6 +1371,14 @@
         for (let d = 0; d < AB.DIS_COUNT; d++) mix(p.dis[d] ? d + 1 : 0);
       }
       for (const b of this.bombs) if (b && !b.dead) { mix(b.x); mix(b.y); mix(b.t); mix(b.motion); mix(b.dir); if (b.poop) mix(0x504f4f50); }
+      if (this.courtDrops) {
+        for (const id of this.courtDrops) mix(id);
+        for (const b of this.bombs) if (b && !b.dead) {
+          mix(b.id); mix(b.cued); mix(b.acc);
+          if (b.route) for (const i of b.route) mix(i);
+        }
+        for (const safe of this.itemSafe) mix(safe);
+      }
       for (const a of this.aliens) { mix(a.x); mix(a.y); mix(a.alive ? a.dir + 1 : 0); }
       for (let i = 0; i < N; i++) { mix(this.tiles[i]); mix(this.items[i]); mix(this.flameT[i]); mix(this.brickT[i]); mix(this.bombAt[i]); }
       return h >>> 0;

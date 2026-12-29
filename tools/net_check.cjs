@@ -18,7 +18,7 @@ const vm = require('node:vm');
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 
 const WEB = path.resolve(__dirname, '..', 'web');
-const FILES = ['data/gamedata.js', 'js/core.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js', 'js/net.js'];
+const FILES = ['data/gamedata.js', 'js/core.js', 'js/qibla.js', 'js/game.js', 'js/badbomber.js', 'js/ai.js', 'js/original.js', 'js/dangerous.js', 'js/net.js'];
 // a fresh copy of the game's scripts, with a `window` of its own (as tools/ai_arena.cjs loads them)
 function loadGame() {
   const window = {};
@@ -104,6 +104,12 @@ function run(o) {
       g.tiles[i - 1] = 0; g.hidden[i - 1] = -1;
       g.dropBomb(g.players[0], i % AB.COLS - 1, Math.floor(i / AB.COLS)).fuse = 64;
     }
+    if (o.court) {
+      // Exercise a turning kick, advance warning and seeded reward during rollback.
+      for (const i of [1, 2, 3, 4, 5, 6, 21]) { g.tiles[i] = 0; g.hidden[i] = -1; }
+      g.kickBomb(g.dropBomb(g.players[0], 1, 0), 1, g.players[0]);
+      g.dropBomb(g.players[1], 8, 7).fuse = 90;
+    }
     if (o.scriptedCart) {
       g.tiles.fill(0); g.items.fill(-1); g.hidden.fill(-1); g.extras.fill(null);
       [[2,1],[2,2],[12,9]].forEach(([x,y],i)=>{g.players[i].x=AB.cellCenterX(x);g.players[i].y=AB.cellCenterY(y);});
@@ -165,6 +171,7 @@ function run(o) {
 
   const ref = mkGame(ctxs[nc].AB);
   let refTick = 0, dropFrom = null, dropC = -1, bad = null, compared = 0, sawCartReturn = false, sawTNT = false;
+  let sawCourtCue = false, sawCourtItem = false;
   // the replay runs on as far as every computer has confirmed (and made the corrections that came in)
   const advanceRef = () => {
     const live = [...Array(nc).keys()].filter(c => alive[c]);
@@ -181,6 +188,8 @@ function run(o) {
       }
       ref.step(arr);
       if (o.tnt && ref.events.some(e => e.tnt)) sawTNT = true;
+      if (o.court && ref.events.some(e => e.t === 'courtVoice')) sawCourtCue = true;
+      if (o.court && sawCourtCue && ref.items.some(item => item >= 0)) sawCourtItem = true;
       if (o.scriptedCart && ref.players[0].alive && ref.players[0].cartSerial) sawCartReturn = true;
       const rs = ref.saveState(), rh = deepHash(rs);
       for (const c of live) {
@@ -234,6 +243,7 @@ function run(o) {
   }
   advanceRef();
   if (o.tnt && !sawTNT && !bad) bad = { why: 'No TNT exploded during the replay' };
+  if (o.court && !sawCourtItem && !bad) bad = { why: 'No Qibla Court voice and pickup in replay' };
   if (o.scriptedCart && !sawCartReturn && !bad) bad = { why: 'Scripted Super cart kill/re-entry never occurred' };
   const desync = S.filter((s, c) => alive[c] && s.desync).map(s => s.desync);
   // a round that ended on one computer has to end on all of them
@@ -248,6 +258,7 @@ const SCHEMES = ['basic', 'airchaos', 'confused', 'pingpong', 'bman93', 'neil', 
 const BASE = { humans: [1, 1, 1], ais: ALL, frames: 4000, oneway: 9, jitter: 4, loss: 0.05, spikes: 0.002, spikeLen: 40, spikeExtra: 25, delay: 2, maxRollback: 20 };
 const SCENARIOS = {
   tnt:      ['Bedrock TNT under latency, packet loss and rollback', () => ({ level: 12, tnt: true, frames: 1200, oneway: 14, delay: 4, maxRollback: 30 })],
+  qibla:    ['Qibla Court kick, cues and rewards under rollback', () => ({ level: 13, court: true, frames: 1200, oneway: 14, delay: 4, maxRollback: 30 })],
   goldTeam: ['whole-team Gold Bomberman prize under latency, loss, rollback and disconnects', r => ({ teams:[0,0,0,1,1,1,1,1], bonus:{slot:0,team:0,pw:[3,5,8,9,10,2,11,12][r%8]}, oneway:18,jitter:8,delay:4,maxRollback:30,drop:{c:1,at:500,notice:35} })],
   poop:     ['POOPS and CRACKPOOPS bomb appearance persists through multiplayer rollback and loss', r => ({ poops: true, oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
   cartRevive: ['scripted cart throw, kill and Super re-entry with 600 ms ping and packet loss', r => ({ badBomber: 2, scriptedCart: true, humans: [1,1,1], ais: [], oneway:18, jitter:8, delay:4, maxRollback:30, frames:1500 })],
@@ -264,7 +275,7 @@ const SCENARIOS = {
   big:      ['5 computers, 2 players each', (r) => ({ humans: [2, 2, 2, 2, 2], ais: [] })],
   bigAI:    ['5 computers, a player each, and every AI', (r) => ({ humans: [1, 1, 1, 1, 1] })],
   far:      ['600 ms ping', (r) => ({ oneway: 18, jitter: 8, delay: 4, maxRollback: 30 })],
-  schemes:  ['other schemes and arenas (conveyors, warps, trampolines, glove)', (r) => ({ scheme: SCHEMES[r % SCHEMES.length], level: (r * 5 + 2) % 13 })],
+  schemes:  ['other schemes and arenas (conveyors, warps, trampolines, glove)', (r) => ({ scheme: SCHEMES[r % SCHEMES.length], level: (r * 5 + 2) % 14 })],
   clocks:   ['clocks that run fast or slow, and a late start', (r) => ({ rate: [1, 1.012, 0.988], late: [0, 4 + r, 9 + r] })],
   end:      ['a member hears nothing for 5 s as the round ends', (r) => ({ blackout: { c: 1 + (r % 2), len: 300 }, frames: 6000 })],
   teams:    ['humans against computers, and a Gold Bomberman prize', (r) => ({ teams: [0, 0, 0, 1, 1, 1, 1, 1], bonus: { slot: r % 3, pw: [3, 5, 8, 9, 10, 2, 11, 12][r % 8] } })],
@@ -272,7 +283,7 @@ const SCENARIOS = {
               drop: { c: 2, at: 500 + r * 97, notice: 40 }, bonus: { slot: 5 + (r % 3), pw: [12, 7, 6, 1][r % 4] } })],
 };
 function job(name, r) {
-  return Object.assign({ seed: 1000 + r * 31 + name.length, level: r % 13, mesh: r % 2 === 1 }, BASE, SCENARIOS[name][1](r));
+  return Object.assign({ seed: 1000 + r * 31 + name.length, level: r % 14, mesh: r % 2 === 1 }, BASE, SCENARIOS[name][1](r));
 }
 
 // ------------------------------------------------------------------ main

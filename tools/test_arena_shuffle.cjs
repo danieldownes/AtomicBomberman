@@ -12,6 +12,7 @@ function client(id) {
   const load = file => vm.runInContext(fs.readFileSync(path.join(__dirname, '../web', file), 'utf8'), c, { filename: file });
   load('data/gamedata.js');
   load('js/core.js');
+  load('js/qibla.js');
   const A = c.window.AB;
   A.gfx = { prewarm: noop };
   A.input = { layouts: [], takePresses: () => [] };
@@ -55,7 +56,7 @@ function local(round) {
 }
 
 for (const start of [local, network]) {
-  for (const levels of [pair, [0, 4, ...pair], all, [host.BEDROCK_LEVEL], []]) {
+  for (const levels of [pair, [0, 4, ...pair], all, [host.BEDROCK_LEVEL], [host.QIBLA_LEVEL], []]) {
     select(levels);
     const expected = levels.length ? levels : all; // empty saved selection falls back to all
     let previous, round = 0;

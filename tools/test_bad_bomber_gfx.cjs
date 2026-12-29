@@ -30,10 +30,18 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
     let music;
     A.audio.music=name=>{music=name;};A.audio.stopMusic=()=>{music=null;};
     A.screens.go('players');const setupMusic=music;assert.equal(setupMusic,'win');
-    assert.equal(A.settings.badBomber,0);
+    assert.equal(A.settings.badBomber,2);
+    assert.equal(A.settings.netBadBomber,2);
+    assert.equal(A.arenaOn(A.settings,A.QIBLA_LEVEL),false);
     A.screens.go('options');const menu=A.screens.current();assert.equal(menu.items()[menu.sel].label,'START THE MATCH!');
-    menu.sel=menu.items().findIndex(i=>i.label==='Bad Bomber');menu.key({code:'Enter'});assert.equal(A.settings.badBomber,1);assert.equal(JSON.parse(storage.get('ab_settings')).badBomber,1);
-    menu.key({code:'ArrowRight'});assert.equal(A.settings.badBomber,2);menu.key({code:'ArrowLeft'});assert.equal(A.settings.badBomber,1);
+    menu.sel=menu.items().findIndex(i=>i.label==='Bad Bomber');
+    assert.equal(menu.items()[menu.sel].value,'Super');
+    for(const [code,mode] of [['Enter',0],['ArrowRight',1],['ArrowRight',2],['ArrowLeft',1]]){
+      menu.key({code});
+      const saved=JSON.parse(storage.get('ab_settings'));
+      assert.equal(A.settings.badBomber,mode);assert.equal(saved.badBomber,mode);
+      assert.equal(saved.netBadBomber,2,'Network setting remains independent');
+    }
     A.screens.render(canvas.getContext('2d'));save('local-settings',canvas);
     const results=[];
     for(const mode of ['original','hd','8bit']){
@@ -128,7 +136,8 @@ const save=(name,c)=>fs.writeFileSync(path.join(out,name+'.png'),c.toBuffer('ima
       assert.equal(saved.netBadBomber,mode);assert.equal(saved.badBomber,1,'Local setting remains independent');
     }
     A.screens.render(canvas.getContext('2d'));save('network-settings',canvas);
-    fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas:25,fullSizeArena:true,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
-    console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, 25 full-size arena renders, enlarged carts, file:// remaps and local/network controls.');
+    const arenas=2*(A.LEVELS-1)+1;
+    fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify({modes:results,arenas,fullSizeArena:true,cornerContinuity:true,smoothMovement:true,fileRecolour:true,localToggle:true,networkHostToggle:true},null,2));
+    console.log('PASS: all 3 modes, 16 cels x 10 colours x 2 teams, fixed chassis, frame padding, '+arenas+' full-size arena renders, enlarged carts, file:// remaps and local/network controls.');
   }finally{clearInterval(timer);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

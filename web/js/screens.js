@@ -19,9 +19,11 @@
   // older saves had a single "Disable music during gameplay" switch
   if (AB.settings.noGameMusic) { AB.settings.gameMusic = {}; for (const t of AB.MUSIC_TRACKS) AB.settings.gameMusic[t.id] = false; }
   delete AB.settings.noGameMusic;
-  // Keep "Untick all" silent for players who saved before Bedrock had its own track.
+  // Keep "Untick all" silent for saves made before either arena theme was added.
   const tracks = AB.settings.gameMusic;
-  if (tracks && !('bedrock' in tracks) && AB.MUSIC_TRACKS.every(t => t.id === 'bedrock' || tracks[t.id] === false)) tracks.bedrock = false;
+  if (tracks && AB.MUSIC_TRACKS.every(t => tracks[t.id] === false || (t.exclusive && !(t.id in tracks)))) {
+    for (const t of AB.MUSIC_TRACKS) if (t.exclusive) tracks[t.id] = false;
+  }
   AB.saveSettings = () => save('ab_settings', AB.settings);
   // Network play has game volumes of its own (lower to start with, so voice chat comes through): from
   // the network lobby on the game plays at those, and back on the main menu at the usual ones again.
@@ -736,7 +738,7 @@
       this.hdProgress = AB.hd && AB.hd.active() ? 0 : 1;
       const field = a.level !== undefined ? AB.tilesets.prepare(a.level, p => { this.hdProgress = p.fraction; }) : Promise.resolve(true);
       field.then(() => { if (this.a === a) this.img = true; });
-      const snd = A.newRound((f) => { if (this.a === a) this.prog = f; }, a.soundSeed);
+      const snd = A.newRound((f) => { if (this.a === a) this.prog = f; }, a.soundSeed, a.level);
       snd.effects.then(() => {
         if (this.a !== a) return;
         this.fx = true;
@@ -927,6 +929,7 @@
     onEvent(e) {
       const key = this.net && e.tick !== undefined ? `${this.net.seed}:${e.tick}:${e.seq}` : undefined;
       if (e.t === 'snd') { if (e.lo === e.hi) A.play(e.lo); else A.playRange(e.lo, e.hi, 1, key); }
+      else if (e.t === 'courtVoice') A.playRange(A.COURT, A.COURT, 1, key);
       else if (e.t === 'taunt') setTimeout(() => A.playRange(700, 999, 1, key), 500);
       else if (e.t === 'death') { if (340 + e.anim <= 349) A.play(340 + e.anim); }
     },

@@ -99,8 +99,8 @@ game-sized effect. It is cosmetic and does not alter the simulation or its rando
 ## Bad Bomber
 
 Local Play > Arena & Match > **Bad Bomber** and the network host's **Match settings**
-offer **Off**, **On** and **Super**. Local play defaults to **Off** and network play
-defaults to **Super**. The game remembers each choice separately. Bad Bomber applies
+offer **Off**, **On** and **Super**. Both default to **Super**.
+The game remembers each choice separately. Bad Bomber applies
 to human players in battle games, including teams. Computer players and campaigns do
 not use it.
 
@@ -316,6 +316,28 @@ With just two selected, the first is random and they alternate after that.
   Its theme, *Bedrock Boogie*, is a 72-bar techno loop made with [Suno](https://suno.com/terms)
   on the Free plan for personal, non-commercial use. Preview it in **Options > Gameplay Music**.
   Only Bedrock rounds can play it, including when shuffle is on.
+* *Qibla Court* starts unticked. The Kaaba replaces the central 3×3 tiles, including hard
+  walls. A clear walkway surrounds it. Eight turquoise arrows mark the approaches. Smaller
+  arrows appear as you break the terracotta bricks. Both Retro and HD draw their own
+  royal-blue paving, bronze mosaic frame and limestone walls on first use.
+  * Its theme, *Arabesque Rush* by justaddice, plays only in Qibla Court, including in
+    shuffle mode. Preview or untick it under **Options > Gameplay Music**.
+  * With Kick, send a bomb down a lane. It turns towards the Kaaba and stops beside a face.
+    Guided kicks run at 1.25× speed, with extra speed on long detours around fixed walls.
+    Bricks, players and other bombs can stop it early. The fuse keeps running and Action can
+    still stop a kick. Jelly bombs keep their usual bounce.
+  * Each blast that reaches the Kaaba earns one random pickup allowed by the scheme.
+    It appears on reachable, unoccupied ground away from flames and imminent wall impacts.
+    If there's no room, it waits for a space. The landmark shields the opposite side.
+  * A predicted hit starts a voice cue about a quarter second before the explosion.
+    A successful manual Trigger plays it immediately anywhere in the arena. A last-second
+    obstruction can change the outcome after a cue starts. Only actual hits earn pickups.
+  * Preview or mute the three spoken takes in **Options > Sounds & Voices > Qibla Court**.
+    The default Extended preset includes them. Original set and Voices off omit them.
+    The takes come from the Arabic track of [Allah Akbar – Free Sound Effect](https://www.youtube.com/watch?v=jPuBEmpfyTE)
+    at 1.52–2.78, 3.02–4.48 and 6.51–7.74 seconds. Redistribution rights are unverified.
+  * The “A Lot” closing-wall setting stops after three rings to keep the walkway connected.
+    Full closure still fills the remaining floor.
 
 ## Schemes
 
@@ -450,8 +472,10 @@ js/screens.js       menus, results, victory, roulette, online manual, credits, i
 js/screens2.js      Sounds & Voices browser, Arenas, Campaign Mode
 js/gfx.js, audio.js, input.js
 js/victory.js       one victory scene with independent winner/runner-up colours and cached palettes
-js/tilesets.js      the Bedrock arena's terrain: loading, previews and cached rendering
+js/tilesets.js      terrain loading, previews and cached rendering for Bedrock and Qibla Court
 js/bedrock.js       Bedrock miners, cached outfits, death animations and minecarts
+js/qibla.js         Qibla Court layout, kick guidance, voice cue timing and rewards
+js/qibla-art.js     Qibla Court terrain, frame, arrows and landmark at both resolutions
 js/net.js           rollback session: prediction, re-simulation, time sync, checksums, drop-outs (see NETWORK.md)
 js/netplay.js       network rooms over PeerJS/WebRTC: hosting, joining, pings, relaying
 js/netscreens.js    the network lobby and room screens, and the match controller
@@ -472,7 +496,7 @@ img/victory-base.png, victory-mask.png   the shared original win scene and its m
 img/icons/green-*, favicon-green.ico, manifest.webmanifest   the site icon: a generated green
                     bomberman's head based on the original title and victory artwork (16-48 px
                     for tabs, 180 px for iPhones/iPads, 192/512 px for "add to home screen")
-audio/music/        the 17 original tracks, plus classic.mp3 and bedrock.mp3
+audio/music/        the 17 original tracks, plus classic.mp3, bedrock.mp3 and arabesquerush.mp3
 audio/clips/        all 2,010 sound clips from the CD, one small script each, loaded when needed
 intro/              the CD's intro movie, re-encoded (WebM, with MP4 as a fallback)
 ```

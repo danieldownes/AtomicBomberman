@@ -78,6 +78,7 @@
 
   Rn.draw = function (ctx, g, t) {
     const lvl = g.level;
+    const court = lvl === AB.QIBLA_LEVEL;
     classic = lvl === AB.CLASSIC_LEVEL;
     // Classic is 8-bit art, HD or not (it has no HD pictures): its pixels stay sharp
     const smooth = ctx.imageSmoothingEnabled;
@@ -91,7 +92,10 @@
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       const e = g.extras[idx(x, y)];
       if (!e) continue;
-      if (e.t === 'arrow') G.draw(ctx, 'extra arrow ' + AB.DIRNAME[e.dir], 0, bottomX(x), bottomY(y), -1, false);
+      if (court && e.t === 'arrow') {
+        const i = idx(x, y);
+        if (!g.tiles[i] || g.brickT[i]) AB.tilesets.draw(ctx, lvl, 'arrow', e.dir + (e.small ? 4 : 0), bottomX(x), bottomY(y));
+      } else if (e.t === 'arrow') G.draw(ctx, 'extra arrow ' + AB.DIRNAME[e.dir], 0, bottomX(x), bottomY(y), -1, false);
       else if (e.t === 'conveyor') G.draw(ctx, 'extra conveyor ' + AB.DIRNAME[e.dir], Math.floor(t / 4), bottomX(x), bottomY(y), -1, false);
       else if (e.t === 'warp') G.draw(ctx, 'extra warp 1', 0, bottomX(x), bottomY(y), -1, false);
       else if (e.t === 'trampoline') {
@@ -102,6 +106,7 @@
     // tiles
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
       const i = idx(x, y), tt = g.tiles[i];
+      if (court && AB.court.landmark(x, y)) continue;
       if (g.brickT[i] > 0) {
         const n = AB.tilesets.breakFrames(lvl);
         const st = Math.min(n - 1, Math.floor((AB.K.BRICK - g.brickT[i]) * n / AB.K.BRICK));
@@ -112,7 +117,7 @@
     }
     // the closing walls: a shadow growing under each block about to land, and a flash and a puff of
     // dust where one just has
-    const falling = g.encUpcoming ? g.encUpcoming(8).filter(u => u.in <= FALL) : [];
+    const falling = g.encUpcoming ? g.encUpcoming(8).filter(u => u.in <= FALL && !(court && AB.court.landmark(u.x, u.y))) : [];
     for (const u of falling) {
       const p = 1 - u.in / FALL, q = p * p, w = 40 * (0.45 + 0.55 * q), h = 30 * (0.45 + 0.55 * q);
       ctx.save(); ctx.globalAlpha = 0.7 * p; ctx.fillStyle = '#000';

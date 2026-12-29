@@ -20,7 +20,7 @@
 'use strict';
 (function (AB) {
   const NP = AB.netplay = {};
-  NP.PROTO = 8;       // Bedrock TNT changes deterministic simulation and AI decisions.
+  NP.PROTO = 9;       // Qibla Court adds guided kicks and earned pickups.
   NP.ROOMS = 3;
   NP.MAX_PLAYERS = 10;
   NP.MAX_COMPUTERS = 5;            // like the original

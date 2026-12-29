@@ -160,14 +160,18 @@
         // conveyor; it stops short of anything in the way, arrows turn it, a conveyor carries it only as
         // far as the conveyor goes, and a flame on the way sets it off there. Counted: the cell it should
         // be in then and the cells either side (or where it comes to rest, for a remote bomb).
-        const conveyed = carried || b.conveyed, per = conveyed ? Math.ceil(AB.CW * AB.SUB / g.conveyorSpeed) : SLIDE;
+        const conveyed = carried || b.conveyed, per = b.route ? Math.ceil(AB.CW * AB.SUB / AB.court.speed(b.route)) :
+          conveyed ? Math.ceil(AB.CW * AB.SUB / g.conveyorSpeed) : SLIDE;
         let x = b.cx, y = b.cy, d = conveyed ? belt ? belt.dir : b.dir : b.dir, len = 1;
         const p0 = np;
         pos[np++] = here; bombHere[here] = nb;
         if (g.flameT[here] > 0) t = 0;
         for (let k = 1; k <= COLS + ROWS && t > 0; k++) {
           const ex = g.extras[idx(x, y)];
-          if (ex && ex.t === 'arrow') d = ex.dir;
+          if (b.route) {
+            d = AB.court.turn(b.route, idx(x, y));
+            if (d < 0 || b.stop || g.playerAtCell(x + DX[d], y + DY[d])) break;
+          } else if (ex && ex.t === 'arrow') d = ex.dir;
           else if (conveyed) { if (ex && ex.t === 'conveyor') d = ex.dir; else break; }
           const x2 = x + DX[d], y2 = y + DY[d];
           if (!g.free(x2, y2)) break;
@@ -466,7 +470,7 @@
     const en = g.enc, S = g.S;
     if (en) return en.done ? 0 : Math.min(en.depth, 5);
     if (!P.lateAt || g.timeLeft < 0 || g.timeLeft > P.lateAt * AB.TPS || !S.enclosement || S.playTime < K.HURRY) return 0;
-    return Math.min(S.enclosement === 3 ? 99 : S.enclosement * 2, 5);
+    return Math.min(g.wallDepth(), 5);
   }
   function firstStep(prev, start, target) {
     let c = target;
@@ -877,16 +881,21 @@
   const path = new Int16Array(COLS + ROWS + 1), pathT = new Int32Array(COLS + ROWS + 1);
   let slideT = 0, pathN = 0;
   function slideEnd(g, x, y, d, t) {
+    const route = g.level === AB.QIBLA_LEVEL && AB.court.route(g, x, y, d);
+    const speed = route ? AB.court.speed(route) : K.KICK_SPEED;
     let px = 0;                                 // from where it starts to the middle of the cell it's in
     pathN = 1; path[0] = idx(x, y); pathT[0] = 0;
     for (let k = 0; k < COLS + ROWS; k++) {
       const ex = g.extras[idx(x, y)];
-      if (ex && ex.t === 'arrow') d = ex.dir;
+      if (route) {
+        d = AB.court.turn(route, idx(x, y));
+        if (d < 0) break;
+      } else if (ex && ex.t === 'arrow') d = ex.dir;
       const x2 = x + DX[d], y2 = y + DY[d];
       if (!g.free(x2, y2) || g.playerAtCell(x2, y2)) break;
       const ex2 = g.extras[idx(x2, y2)];
       if (ex2 && ex2.t === 'warp') break;
-      const size = DX[d] ? AB.CW : AB.CH, into = Math.ceil((px + (size >> 1)) * AB.SUB / K.KICK_SPEED);
+      const size = DX[d] ? AB.CW : AB.CH, into = Math.ceil((px + (size >> 1)) * AB.SUB / speed);
       if (into > t) break;
       x = x2; y = y2; px += size;
       path[pathN] = idx(x, y); pathT[pathN++] = into;

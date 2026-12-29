@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const ctx = vm.createContext({ window: {}, structuredClone });
-for (const file of ['data/gamedata', 'js/core', 'js/game', 'js/badbomber', 'js/ai', 'js/original', 'js/dangerous']) {
+for (const file of ['data/gamedata', 'js/core', 'js/qibla', 'js/game', 'js/badbomber', 'js/ai', 'js/original', 'js/dangerous']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../web', file + '.js'), 'utf8'), ctx, { filename: file });
 }
 const { AB: A, AB_DATA: { schemes } } = ctx.window;

@@ -115,17 +115,19 @@ window.AB = window.AB || {};
   };
 
   // ---- levels (MESSAGES.TXT 150..160) ----
-  // the port adds two arenas after the original eleven: "Classic" (8-bit theme, js/render.js) and
-  // "Bedrock" (new terrain textures, js/tilesets.js).
+  // Keep the original and saved arena indices stable. New battle arenas go at the end.
   AB.CLASSIC_LEVEL = AB.val(35, 11);
   AB.BEDROCK_LEVEL = AB.CLASSIC_LEVEL + 1;
-  AB.LEVELS = AB.BEDROCK_LEVEL + 1;
-  AB.levelName = (n) => (n === AB.CLASSIC_LEVEL ? 'Classic (8-bit)' : n === AB.BEDROCK_LEVEL ? 'Bedrock' : AB.msg(150 + n, 'Level ' + n));
+  AB.QIBLA_LEVEL = AB.BEDROCK_LEVEL + 1;
+  AB.LEVELS = AB.QIBLA_LEVEL + 1;
+  const added = ['Classic (8-bit)', 'Bedrock', 'Qibla Court'];
+  AB.levelName = n => added[n - AB.CLASSIC_LEVEL] || AB.msg(150 + n, 'Level ' + n);
   AB.SETUP_MUSIC = 'win';                // SOUNDLST 1020, local and network match setup
-  AB.LEVEL_MUSIC = ['grnacres', 'generic', 'hockey', 'pyramid', 'mineshft', 'battle', 'gieger', 'haunted', 'ocean', 'swamp', 'sewer', 'classic', 'bedrock'];
+  AB.LEVEL_MUSIC = ['grnacres', 'generic', 'hockey', 'pyramid', 'mineshft', 'battle', 'gieger', 'haunted', 'ocean', 'swamp', 'sewer', 'classic', 'bedrock', 'arabesquerush'];
+  const arenaThemes = { bedrock: 'Bedrock Boogie', arabesquerush: 'Arabesque Rush' };
   // tracks that can be ticked for gameplay (Options > Gameplay Music); the menu/title themes are
   // off by default, the short jingles (win/lose/draw/network) are not offered
-  AB.MUSIC_TRACKS = AB.LEVEL_MUSIC.map((id, i) => ({ id, name: i === AB.BEDROCK_LEVEL ? 'Bedrock Boogie' : AB.levelName(i), on: true }))
+  AB.MUSIC_TRACKS = AB.LEVEL_MUSIC.map((id, i) => ({ id, name: arenaThemes[id] || AB.levelName(i), exclusive: !!arenaThemes[id], on: true }))
     .concat([{ id: 'title', name: 'Title Theme', on: false }, { id: 'menu', name: 'Menu Theme', on: false }]);
   AB.trackOn = (S, id) => {
     const m = S.gameMusic || {};
@@ -135,10 +137,10 @@ window.AB = window.AB || {};
   // music for a round: the level's own track if it is ticked (or shuffle among the ticked ones)
   let lastTrack = null;
   AB.gameTrack = function (S, level) {
-    // Keep the Bedrock theme out of other arenas, even on shuffle or fallback.
-    const on = AB.MUSIC_TRACKS.filter(t => (level === AB.BEDROCK_LEVEL || t.id !== 'bedrock') && AB.trackOn(S, t.id)).map(t => t.id);
-    if (!on.length) return null;
     const own = AB.LEVEL_MUSIC[level] || 'generic';
+    // Keep arena-specific themes in their own arenas, even on shuffle or fallback.
+    const on = AB.MUSIC_TRACKS.filter(t => (!t.exclusive || t.id === own) && AB.trackOn(S, t.id)).map(t => t.id);
+    if (!on.length) return null;
     if (S.musicOrder !== 'shuffle' && on.includes(own)) return (lastTrack = own);
     const pool = on.length > 1 ? on.filter(t => t !== lastTrack) : on;
     return (lastTrack = pool[Math.floor(Math.random() * pool.length)]);
@@ -153,7 +155,7 @@ window.AB = window.AB || {};
       stompedDetonate: !!AB.val(46, 1),
       winByKills: false,
       goldBomberman: false,
-      badBomber: 0,                        // 0 off, 1 human revenge carts, 2 Super (return on a cart kill)
+      badBomber: 2,                        // 0 off, 1 human revenge carts, 2 Super (return on a cart kill)
       netBadBomber: 2,                     // network hosts remember their own choice
       enclosement: AB.val(27, 1),           // 0 none .. 3 all the way
       scheme: 'basic',
@@ -183,7 +185,7 @@ window.AB = window.AB || {};
   AB.PLAY_TIMES = [60, 90, 120, 150, 180, 240, 300, 600, 0];
   // arenas a round may use: the original picks randomly among those with VALUELST #1150+n = 1 (it leaves
   // out the Hockey Rink and Aliens); the Arenas menu lets the player tick any set, including those two
-  AB.arenaDefault = (i) => (i >= AB.CLASSIC_LEVEL ? true : !!AB.val(1150 + i, 1));
+  AB.arenaDefault = (i) => i >= AB.CLASSIC_LEVEL ? i !== AB.QIBLA_LEVEL : !!AB.val(1150 + i, 1);
   AB.arenaOn = (S, i) => { const a = S.arenas || {}; return i in a ? !!a[i] : AB.arenaDefault(i); };
   // Draw without replacement. Local matches and network hosts supply their own bag,
   // so standalone draws (e.g. attract mode) never consume a match's arenas.

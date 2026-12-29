@@ -8,6 +8,7 @@
   const packs = {}, pending = {}, failed = new Set();
   const definitions = [
     { id: 'bedrock', level: () => AB.BEDROCK_LEVEL, image: 'tilesets/bedrock/textures', build: buildBedrock },
+    { id: 'qibla', level: () => AB.QIBLA_LEVEL, build: buildCourt },
   ];
   // the texture set an arena uses (null: the arena's own .ANI terrain)
   const defFor = (level) => definitions.find(d => d.level() === level) || null;
@@ -23,6 +24,10 @@
     if (!d) return ready;
     const key = packKey(d);
     if (packs[key]) return ready;
+    if (!d.image) {
+      packs[key] = d.build(hd ? 3 : 1);
+      return ready;
+    }
     if (pending[key]) return pending[key];
     if (failed.has(key)) return Promise.resolve(false);
     pending[key] = ready.then(() => G.loadImage(d.image, { priority: 'high', retries: 1 })).then(ok => {
@@ -42,12 +47,18 @@
   // (a download that failed earlier is tried again)
   T.prepare = function (level, onProgress) {
     const d = defFor(level);
+    if (d && !d.image) return T.load(level, onProgress, true);
     if (d && !packs[packKey(d)]) failed.delete(packKey(d));
     return Promise.all([T.load(level, onProgress, true), (d && G.loadRetroImage || G.loadImage)('field' + T.baseLevel(level), { priority: 'high', retries: 3 })])
       .then(([loaded, field]) => (defFor(level) && loaded) || field);
   };
 
-  function pack(level) { const d = defFor(level); return d ? packs[packKey(d)] : null; }
+  function pack(level) {
+    const d = defFor(level);
+    if (!d) return null;
+    if (!d.image && !packs[packKey(d)]) T.load(level);
+    return packs[packKey(d)];
+  }
   T.field = (level) => { const p = pack(level); return p ? p.field : G.image('field' + T.baseLevel(level)); };
   T.drawField = function (ctx, level) {
     const f = T.field(level);
@@ -66,7 +77,10 @@
     }
     const p = pack(level);
     if (p) {
-      const im = kind === 'breaking' ? p.breaking[AB.clamp(state | 0, 0, p.breaking.length - 1)] : p[kind];
+      let im = p[kind];
+      if (kind === 'breaking') im = p.breaking[AB.clamp(state | 0, 0, p.breaking.length - 1)];
+      if (kind === 'arrow') im = p.arrows[state];
+      if (kind === 'brick' && p.bricks) im = p.bricks[(AB.cellX(x) + 4 * AB.cellY(y)) % p.bricks.length];
       ctx.drawImage(im, Math.round(x - CW / 2), Math.round(y - CH + 1), CW, CH);
     } else {
       const b = T.baseLevel(level);
@@ -99,6 +113,18 @@
     const sc = window.AB_DATA.schemes[AB.settings.scheme] || window.AB_DATA.schemes.basic;
     ctx.save();
     ctx.beginPath(); ctx.rect(px, py, nx * CW, ny * CH); ctx.clip();
+    if (level === AB.QIBLA_LEVEL) {
+      // Show the landmark and the eight exposed arrows together in the picker.
+      ctx.translate(px, py);
+      ctx.scale(nx / 7, ny / 7);
+      ctx.translate(-OX - 4 * CW, -OY - 2 * CH);
+      T.drawField(ctx, level);
+      for (const a of AB.court.arrows) if (!a.small) {
+        T.draw(ctx, level, 'arrow', a.dir, OX + (a.x + .5) * CW, OY + (a.y + 1) * CH - 1);
+      }
+      ctx.restore();
+      return;
+    }
     const f = T.field(level);
     const ratio = (f.naturalWidth || f.width) / W;
     if (f.width && (f.complete === undefined || f.naturalWidth)) ctx.drawImage(f, OX * ratio, OY * ratio, nx * CW * ratio, ny * CH * ratio, px, py, nx * CW, ny * CH);
@@ -230,7 +256,17 @@
     x.strokeStyle = '#68716c'; x.strokeRect(4.5, 4.5, W - 9, 35);
     x.strokeStyle = '#080c0b'; x.strokeRect(OX - 0.5, OY - 0.5, COLS * CW + 1, ROWS * CH + 1);
 
-    const breaking = Array.from({ length: 9 }, (_, state) => {
+    return { field, floor, solid, brick, breaking: breakFrames(brick, scale) };
+  }
+
+  function buildCourt(scale) {
+    const art = AB.court.buildArt(canvas, scale);
+    art.breaking = breakFrames(art.brick, scale);
+    return art;
+  }
+
+  function breakFrames(brick, scale) {
+    return Array.from({ length: 9 }, (_, state) => {
       const c = canvas(CW, CH, scale), q = c.getContext('2d');
       if (state === 8) return c;
       if (state <= 2) {
@@ -256,6 +292,5 @@
       }
       return c;
     });
-    return { field, floor, solid, brick, breaking };
   }
 })(window.AB);
